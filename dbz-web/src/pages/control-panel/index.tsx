@@ -13,7 +13,7 @@
  * 右下角缩放坞与缩略图；属性面板是画布右侧独立一列（可收起、可拖宽，点卡片不再自动打开），
  * 由顶栏「属性」按钮或画布右缘把手控制。
  * 启用/停用、重启、编辑、删除、集群检测、查看死信都放在节点卡片上；属性面板只负责
- * 展示库内配置、实时状态、任务与异常，不再另开详情抽屉。
+ * 展示已保存的配置、实时状态、任务与异常，不再另开详情抽屉。
  *
  * 顶层集群有三个入口：顶栏「新增 Kafka 集群」建一条空记录，「导出集群」把当前 tab
  * 的集群导出成备份 JSON，「导入集群」按备份 JSON 一次建出集群、Connect 与连接器。
@@ -749,7 +749,7 @@ export default function ControlPanelPage() {
    * 导入集群成功后切到新集群 tab
    *
    * 文件里的集群名就是恢复出来的名称，刷新到这条记录再切：新集群如果落在看不见的
-   * tab 里，用户会以为导入没成功。选中新集群节点，属性检查器直接给出库内配置。
+   * tab 里，用户会以为导入没成功。选中新集群节点，属性检查器直接给出已保存的配置。
    */
   useEffect(() => {
     if (!pendingImportedBroker) {
@@ -916,7 +916,7 @@ export default function ControlPanelPage() {
   };
 
   /**
-   * 连接器一致性检测：库内配置 vs Connect 实际配置 + 启停状态
+   * 连接器一致性检测：已保存的配置 vs Connect 实际配置 + 启停状态
    *
    * 判定交给后端 `POST /dbz/control-plane/connector-config/detect`，与整台 Connect
    * 的「检测」同源，但只作用于这一条记录；检测完刷新数据，卡片的「不一致」标签
@@ -985,8 +985,8 @@ export default function ControlPanelPage() {
   /**
    * # 卡片开关：直接启用/停用
    *
-   * 开关是受控的（`checked` 来自服务端记录）：请求期间显示 loading 并禁用重复点击；
-   * 失败时不改本地状态，重新拉一次数据把开关回滚到服务端的真实值。
+   * 开关是受控的（`checked` 来自系统记录）：请求期间显示 loading 并禁用重复点击；
+   * 失败时不改本地状态，重新拉一次数据把开关回滚到系统的真实值。
    */
   const applyToggle = async (node: CanvasNode, enabled: boolean) => {
     setTogglingNodeKey(node.key);
@@ -1004,7 +1004,7 @@ export default function ControlPanelPage() {
       state.reload();
     } catch (reason) {
       message.error(`${enabled ? '启用' : '停用'}失败：${errorMessage(reason)}`);
-      // 开关保持服务端值；重新拉数据确保与服务端一致
+      // 开关保持系统值；重新拉数据确保与系统一致
       state.reload();
     } finally {
       setTogglingNodeKey(null);
@@ -1295,7 +1295,7 @@ export default function ControlPanelPage() {
           <Alert
             type="info"
             showIcon
-            message="上下游关系固定，走线自动路由"
+            message="上下游关系固定，连线自动排布"
             description="连线由下游记录的上游字段决定：下游连接器的上游在 sink 表单里选择；其它节点由「+」新增时的父节点固定。泳道图按归属自动排列节点与走线，不能拖动改接，也不能删除连线。"
           />
           <div className="dbz-inspector-actions">
@@ -1316,7 +1316,7 @@ export default function ControlPanelPage() {
           <Typography.Title level={5}>属性检查器</Typography.Title>
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="选中节点查看库内配置、统一状态、任务与异常；选中连线查看上下游归属说明。"
+            description="选中节点查看已保存的配置、统一状态、任务与异常；选中连线查看上下游归属说明。"
           />
           <div className="dbz-inspector-tip">
             <p>新增下级走节点底部的「+」按钮；下游连接器的上游在 sink 表单里选择。</p>
@@ -1345,7 +1345,7 @@ export default function ControlPanelPage() {
           return (
             <>
               <Typography.Title level={5} className="dbz-inspector-section">
-                库内配置
+                已保存的配置
               </Typography.Title>
               <Descriptions
                 column={1}
@@ -1427,7 +1427,7 @@ export default function ControlPanelPage() {
           return (
             <>
               <Typography.Title level={5} className="dbz-inspector-section">
-                库内配置
+                已保存的配置
               </Typography.Title>
               <Descriptions
                 column={1}
@@ -1528,7 +1528,7 @@ export default function ControlPanelPage() {
           return (
             <>
               <Typography.Title level={5} className="dbz-inspector-section">
-                库内配置
+                已保存的配置
               </Typography.Title>
               <Descriptions
                 column={1}
@@ -1782,7 +1782,7 @@ export default function ControlPanelPage() {
             icon={<ProfileOutlined />}
             data-inspector-toggle
             aria-pressed={inspectorOpen}
-            title="属性面板：库内配置、实时状态、任务与异常"
+            title="属性面板：已保存的配置、实时状态、任务与异常"
             onClick={toggleInspector}
           >
             属性
@@ -2155,7 +2155,7 @@ export default function ControlPanelPage() {
                 <p>
                   删除后会移除 {ownerships.length} 条归属关系
                   {dependentChildren
-                    ? '；服务端检测到仍有子记录时可能拒绝删除，请先处理依赖。'
+                    ? '；如果还有子记录，删除会被阻止，请先处理依赖。'
                     : '。'}
                 </p>
               ) : (

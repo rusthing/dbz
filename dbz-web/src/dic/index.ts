@@ -1,7 +1,7 @@
 /**
  * # 字典
  *
- * 服务端用 `#[dic]` 标注的枚举**序列化为整数判别式**（不是字符串），所以前端只能靠
+ * 系统用 `#[dic]` 标注的枚举**序列化为整数判别式**（不是字符串），所以前端只能靠
  * 这张表把数字翻译成文案与颜色。改枚举时必须同步这里，否则页面上会出现「未知状态」。
  *
  * ## 三个状态枚举的分工
@@ -47,7 +47,7 @@ export const connectorRunStatusDic: DicItem<ConnectorRunStatus>[] = [
   { value: 1, label: '运行中', color: 'success' },
   { value: 2, label: '已停用', color: 'default' },
   { value: 3, label: '失败', color: 'error' },
-  { value: 4, label: '仅纳管未部署', color: 'warning' },
+  { value: 4, label: '已纳管未部署', color: 'warning' },
   { value: 5, label: '不可达', color: 'error' },
   { value: 6, label: '已停止', color: 'warning' },
 ];

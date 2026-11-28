@@ -2,7 +2,7 @@
  * # Kafka 集群（broker 侧）表单
  *
  * 一条记录 = 一组「地址 + 认证」。这两半必须一起看，所以表单里也是联动的：
- * 选了 SASL 明文才出现机制与用户名密码，选回明文时机制自动归零 —— 服务端同样校验
+ * 选了 SASL 明文才出现机制与用户名密码，选回明文时机制自动归零 —— 系统同样校验
  * 这组组合（`security_protocol = 明文却带着机制` 会被直接拒掉）。
  *
  * 密码**只进不出**：编辑时输入框永远为空，留空表示沿用原密码，不是清空。
@@ -95,7 +95,7 @@ export default function KafkaBrokerForm({ open, record, onCancel, onSuccess }: K
       return;
     }
 
-    // 协议是明文时机制必须归零，否则服务端会判「自相矛盾的组合」
+    // 协议是明文时机制必须归零，否则系统会判「自相矛盾的组合」
     const payload = {
       name: values.name.trim(),
       bootstrapServers: values.bootstrapServers.trim(),
@@ -205,7 +205,7 @@ export default function KafkaBrokerForm({ open, record, onCancel, onSuccess }: K
             <Form.Item
               name="saslPassword"
               label="认证密码"
-              extra={isEdit ? '留空表示沿用原密码；服务端不返回密码，看不到原值。' : undefined}
+              extra={isEdit ? '留空表示沿用原密码；系统不会显示已保存的密码。' : undefined}
               rules={
                 isEdit
                   ? [{ max: 200, message: '认证密码不能超过 200 个字符' }]

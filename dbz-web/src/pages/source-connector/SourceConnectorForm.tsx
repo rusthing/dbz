@@ -118,7 +118,7 @@ export default function SourceConnectorForm({
           setSubmitting(false);
           return;
         }
-        // 新增不提交状态字段，由服务端库默认值启用；之后在列表的启用列里切换
+        // 新增不提交状态字段，由系统库默认值启用；之后在列表的启用列里切换
         await sourceConnectorApi.add({ ...common, kafkaConnectId });
       }
       message.success(isEdit ? '修改成功' : '新增成功');
@@ -148,7 +148,7 @@ export default function SourceConnectorForm({
           <Form.Item
             name="kafkaConnectId"
             label="Kafka Connect 集群"
-            extra="保存时会当场把连接器部署到这台集群上；改挂集群则先注销旧位置，再在新集群部署。"
+            extra="保存时会立即把连接器部署到这台集群上；改挂集群则先从旧位置注销，再部署到新集群。"
             rules={[{ required: true, message: '请选择集群' }]}
           >
             <Select

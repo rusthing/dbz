@@ -11,7 +11,7 @@
  *
  * ## 两条通道怎么选
  *
- * 连接器上能用的通道由服务端算出来（看 `signal.enabled.channels` 与 kafka 是否挂得上
+ * 连接器上能用的通道由系统算出来（看 `signal.enabled.channels` 与 kafka 是否挂得上
  * broker）。只有一个就直接用；两个都能用时给一组单选，切换会重新预检 —— 两条通道能读
  * 到的表范围不一样，不能让用户看着 A 的清单去发 B 的信号。清单本身与「本次用哪条」
  * 无关，所以切过去还能切回来。
@@ -137,13 +137,13 @@ export default function SnapshotModal({
         id: record.id,
         dataCollections: selected,
         snapshotType,
-        // 带上预检看到的通道：服务端不会在提交时重新挑一条，避免「看着 A 发出 B」
+        // 带上预检看到的通道：系统不会在提交时重新挑一条，避免「看着 A 发出 B」
         channel,
       });
       message.success(
         channel === 'kafka'
-          ? '快照信号已投递到 Kafka 信号 topic；是否真的开始快照以 Kafka Connect 日志为准'
-          : '快照信号已写入源库信号表；是否真的开始快照以 Kafka Connect 日志为准',
+          ? '快照请求已发送到 Kafka 的专用主题；是否真的开始取快照，要以 Kafka Connect 的日志为准'
+          : '快照请求已写入源库的信号表；是否真的开始取快照，要以 Kafka Connect 的日志为准',
       );
       onClose();
     } catch (reason) {
@@ -232,7 +232,7 @@ export default function SnapshotModal({
                 ? '这一步会往 Kafka 信号 topic 投一条 execute-snapshot 信号'
                 : '这一步会往源库的信号表写一条 execute-snapshot 信号'
             }
-            description="Debezium 读到信号后对选中的表再跑一次快照，数据以 op=r 追加到原 topic。下游必须按主键幂等（覆盖写）；追加型消费者会看到重复数据。"
+            description="Debezium 收到请求后会对选中的表再取一次快照，数据以 op=r 追加到原来的主题。下游必须按主键去重（覆盖写）；只追加不覆盖的消费者会看到重复数据。"
           />
 
           {isResync && (
@@ -240,7 +240,7 @@ export default function SnapshotModal({
               type="warning"
               showIcon
               message="增量快照：只重读选中的表，不会重置位点"
-              description="复用该连接器配置里的数据库连接，向源库信号表写入 execute-snapshot（incremental）；位点不动、连接器不停止。执行成功后能确认信号已写入，是否真的开始快照只能以 Kafka Connect 日志为准。"
+              description="复用该连接器配置里的数据库连接，向源库的信号表写入增量快照请求；同步位点不动，连接器也不会停止。提交成功只能说明请求已写入，是否真的开始取快照，要以 Kafka Connect 的日志为准。"
             />
           )}
 

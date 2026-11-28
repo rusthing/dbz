@@ -38,7 +38,7 @@ export const AUTH_BASE = String(import.meta.env.VITE_AUTH_BASE ?? "")
   .trim()
   .replace(/\/+$/, "");
 
-/** 登录会话（与服务端 `POST /adm/auth/login` 返回字段一致） */
+/** 登录会话（与系统 `POST /adm/auth/login` 返回字段一致） */
 export interface AuthSession {
   token: string;
   tokenType: string;
@@ -64,7 +64,7 @@ const DEV_SESSION: AuthSession = {
 
 /** 登录失败 */
 export class AuthError extends Error {
-  /** 服务端业务编码 */
+  /** 系统业务编码 */
   readonly code?: string;
 
   constructor(message: string, code?: string) {
@@ -242,7 +242,7 @@ interface LoginExtra {
   loginLogId: string;
 }
 
-/** 登录失败时按业务码给出可读文案；未知码回落到服务端 msg */
+/** 登录失败时按业务码给出可读文案；未知码回落到系统 msg */
 export function loginErrorText(error: Ro<unknown>): string {
   switch (error.code) {
     case "ADM00001":
@@ -259,7 +259,7 @@ export function loginErrorText(error: Ro<unknown>): string {
 }
 
 /**
- * 账号密码登录（SM3 两段式：前端只做一次 SM3，服务端再套盐）。
+ * 账号密码登录（SM3 两段式：前端只做一次 SM3，系统再套盐）。
  * 成功后落盘会话并返回；失败抛 {@link AuthError}。
  */
 export async function loginWithPassword(account: string, password: string): Promise<AuthSession> {
@@ -306,7 +306,7 @@ export async function loginWithPassword(account: string, password: string): Prom
   return session;
 }
 
-/** 登出：先通知服务端作废令牌，再清本地；服务端失败也保证本地已登出 */
+/** 登出：先通知系统作废令牌，再清本地；系统失败也保证本地已登出 */
 export async function logoutRemote(): Promise<void> {
   if (!AUTH_REQUIRED) {
     clearSession();
@@ -321,7 +321,7 @@ export async function logoutRemote(): Promise<void> {
       });
     }
   } catch {
-    /* 网络或服务端异常不阻塞本地登出 */
+    /* 网络或系统异常不阻塞本地登出 */
   } finally {
     clearSession();
   }

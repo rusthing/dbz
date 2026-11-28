@@ -484,7 +484,7 @@ export function buildEdges(
 /**
  * # 删除节点会波及的连线
  *
- * 删除 broker / connect 时服务端通常还会因为子记录拒绝，提示里要把可能断掉的
+ * 删除 broker / connect 时系统通常还会因为子记录拒绝，提示里要把可能断掉的
  * 归属关系先列出来，让运维知道为什么删不掉、删掉会失去什么。
  */
 export function affectedEdgesOf(node: CanvasNode, edges: CanvasEdge[]): CanvasEdge[] {

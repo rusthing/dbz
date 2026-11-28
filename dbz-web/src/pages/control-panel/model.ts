@@ -4,7 +4,7 @@
  * 把四张表（broker / connect / source / sink）与每个 Connect 的实时记录
  * 拼成一棵 broker → connect → connector 的树。
  *
- * 状态口径只有一份：连接器的 `run_status` 由服务端统一回写（健康检查任务 +
+ * 状态口径只有一份：连接器的 `run_status` 由系统统一回写（健康检查任务 +
  * 进入控制面板时的刷新），前端按 {@link connectorRunStatusDic} 映射展示，
  * 不再并列「库内状态 + 实时状态」，也不自行推断不一致。
  *
@@ -49,7 +49,7 @@ export interface LiveResult {
 export interface ConnectHealth {
   /** 探测成功（`reachable` 仍可能为 false，属于业务结论） */
   health?: DbzKafkaConnectHealthVo;
-  /** 探测接口本身失败（网络、服务端错误） */
+  /** 探测接口本身失败（网络、系统错误） */
   error?: string;
   /** 所属 Connect 已停用，未发起探测 */
   skipped?: boolean;

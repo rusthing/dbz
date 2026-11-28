@@ -35,7 +35,7 @@ export const kafkaConnectorApi = {
    * 查看连接器在集群上的**实际配置**（`GET /connectors/{name}/config`）
    *
    * 与库内 `connectorConfig` 不是同一份：有人绕过 dbz 直接改集群时会不一致。
-   * 连接器不存在时服务端返回 404，Connect 不可达时返回 500，前端可按 HTTP 状态区分。
+   * 连接器不存在时系统返回 404，Connect 不可达时返回 500，前端可按 HTTP 状态区分。
    */
   config: (kafkaConnectId: Id, connectorName: string): Promise<KafkaConnectorConfigVo> =>
     apiGet(BASE + '/config', { kafkaConnectId, connectorName }),
@@ -74,7 +74,7 @@ export const kafkaConnectorApi = {
     }),
 
   /**
-   * 重置位点（服务端先停再删位点）
+   * 重置位点（系统先停再删位点）
    *
    * 位点清空后连接器就是「从没跑过」，`snapshot.mode=initial` 会做一次整表快照。
    * `resume` 决定清完要不要立刻拉起来。

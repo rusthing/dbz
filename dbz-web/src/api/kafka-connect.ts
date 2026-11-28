@@ -30,7 +30,7 @@ export const kafkaConnectApi = {
   /** 修改 */
   modify: (input: DbzKafkaConnectModifyInput): Promise<DbzKafkaConnectVo> => apiPut(BASE, input),
 
-  /** 删除（名下仍有连接器时服务端会拒绝） */
+  /** 删除（名下仍有连接器时系统会拒绝） */
   remove: (id: Id): Promise<DbzKafkaConnectVo> => apiDelete(`${BASE}/${id}`),
 
   /**

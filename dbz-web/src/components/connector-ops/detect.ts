@@ -139,7 +139,7 @@ export async function detectConnect(
         key: 'version',
         label: 'Connect 版本',
         status: health.version ? 'ok' : 'warning',
-        detail: health.version ? `v${health.version}` : '版本未知（根路径未返回）',
+        detail: health.version ? `v${health.version}` : '版本未知（服务没有返回版本信息）',
       },
       {
         key: 'worker',
@@ -172,7 +172,7 @@ export async function detectConnect(
 }
 
 /**
- * 连接器一致性检测：库内配置 vs Connect 实际配置 + 启停状态
+ * 连接器一致性检测：已保存的配置 vs Connect 实际配置 + 启停状态
  *
  * 判定交给后端 `POST /dbz/control-plane/connector-config/detect`：与整台 Connect
  * 的「检测」同源（同一套差异口径、同一份脱敏快照），但只作用于这一条记录，
@@ -219,14 +219,14 @@ export async function detectConnector(
 
   const changedKeys = result.changedKeys ?? [];
   const configDetail = !result.configValid
-    ? result.reason ?? '库内 connectorConfig 不是合法的 JSON 对象，无法逐项比对'
+    ? result.reason ?? '已保存的配置不是合法的 JSON 对象，无法逐项比对'
     : !result.remoteExists
       ? result.reason ?? '远端已不存在，无法逐项比对'
       : result.changed > 0
         ? `${result.changed} 处不一致：${changedKeys.join('；')}`
         : result.inconsistent
           ? result.reason ?? '配置无法逐项比对，已标记不一致'
-          : '库内配置与 Connect 实际一致（连接信息、topic 范围等全部关键项）';
+          : '已保存的配置与 Connect 实际一致（连接信息、topic 范围等全部关键项）';
 
   return {
     nodeKey,
@@ -236,11 +236,11 @@ export async function detectConnector(
     items: [
       {
         key: 'stored',
-        label: '库内配置格式',
+        label: '已保存的配置格式',
         status: result.configValid ? 'ok' : 'error',
         detail: result.configValid
-          ? '库内 connectorConfig 可正常解析'
-          : '库内 connectorConfig 不是合法的 JSON 对象；请先在编辑表单里修正配置',
+          ? '已保存的配置 可正常解析'
+          : '已保存的配置不是合法的 JSON 对象；请先在编辑表单里修正配置',
       },
       {
         key: 'exists',
@@ -276,7 +276,7 @@ export async function detectConnector(
       },
     ],
     reason: !result.configValid
-      ? '库内配置不是合法 JSON 对象'
+      ? '已保存的配置不是合法 JSON 对象'
       : !result.remoteExists
         ? 'Connect 上已不存在该连接器'
         : result.changed > 0

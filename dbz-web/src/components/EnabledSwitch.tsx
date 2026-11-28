@@ -3,10 +3,10 @@
  *
  * 列表里的「启用」列直接用开关切换，编辑弹窗不再管这一列。
  *
- * 提交时只带 `{ id, enabled }`：服务端 ModifyDto 的字段全是 `Option`，没传的字段
+ * 提交时只带 `{ id, enabled }`：系统 ModifyDto 的字段全是 `Option`，没传的字段
  * 不会被写回，所以这里不必把整条记录带上。
  *
- * 禁用不是「只改个标记」：服务端的修改钩子会先把连接器从集群上注销再写库，
+ * 禁用不是「只改个标记」：系统的修改钩子会先把连接器从集群上注销再写库，
  * 注销失败整个请求就失败。因此关掉开关要二次确认，把影响说清楚。重新启用也是
  * 当场部署回去（不重新部署的话，开关显示「已启用」而集群上一直没有这个连接器），
  * 集群拒绝配置时请求失败、开关退回原状。
@@ -39,7 +39,7 @@ export default function EnabledSwitch({
   const [checked, setChecked] = useState(enabled);
   const [submitting, setSubmitting] = useState(false);
 
-  // 列表刷新回来后以服务端数据为准（也覆盖别人改过的情况）
+  // 列表刷新回来后以系统数据为准（也覆盖别人改过的情况）
   useEffect(() => setChecked(enabled), [enabled]);
 
   const submit = async (next: boolean) => {

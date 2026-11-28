@@ -1,12 +1,12 @@
 /**
  * # HTTP 客户端
  *
- * 把服务端的 `Ro<T>` 信封统一拆开：业务成功时直接返回 `extra`，任何失败都抛 {@link ApiError}。
+ * 把系统的 `Ro<T>` 信封统一拆开：业务成功时直接返回 `extra`，任何失败都抛 {@link ApiError}。
  * 这样调用方只需要处理「拿到数据」和「捕获异常」两种情况。
  *
  * ## 登录态
  *
- * 所有业务请求都带 `Authorization: Bearer <token>`，身份由服务端按令牌识别；
+ * 所有业务请求都带 `Authorization: Bearer <token>`，身份由系统按令牌识别；
  * `X-User-Id` 仍保留一位真实用户ID（来自登录结果），因为 `#[ctrl]` 生成的
  * add / modify / save 与删除审计直接读这个头写 `creater_id` / `updater_id`。
  * 两者都从 {@link readSession} 取，页面无需关心。
@@ -29,7 +29,7 @@ export type QueryParams = Record<string, string | number | boolean | null | unde
 
 /** # 接口异常 */
 export class ApiError extends Error {
-  /** 服务端返回的结果码 */
+  /** 系统返回的结果码 */
   readonly result?: number;
   /** 业务编码，如 `RTW00001` */
   readonly code?: string;
@@ -54,7 +54,7 @@ export class ApiError extends Error {
 /**
  * # 拼查询串
  *
- * 空字符串、`null`、`undefined` 一律跳过——服务端 QueryDto 用 `Option` 表达「不筛选」，
+ * 空字符串、`null`、`undefined` 一律跳过——系统 QueryDto 用 `Option` 表达「不筛选」，
  * 传空串反而会变成一个真实的等值条件。
  */
 function buildQuery(params?: QueryParams): string {
@@ -131,7 +131,7 @@ async function request<T>(
     if (ro.code === 'ADM00005') {
       handleUnauthorized();
     }
-    throw new ApiError(ro.msg || '请求失败', {
+    throw new ApiError(ro.msg || '操作没有成功，请稍后重试', {
       result: ro.result,
       code: ro.code,
       detail: ro.detail,

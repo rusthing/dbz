@@ -184,7 +184,7 @@ export default function SinkConnectorForm({
           return;
         }
       } else {
-        // 新增不提交状态字段，由服务端库默认值启用；之后在列表的启用列里切换
+        // 新增不提交状态字段，由系统库默认值启用；之后在列表的启用列里切换
         await sinkConnectorApi.add(payload);
       }
       message.success(isEdit ? '修改成功' : '新增成功');
@@ -244,7 +244,7 @@ export default function SinkConnectorForm({
           label="名称"
           rules={[
             { required: true, whitespace: true, message: '请填写名称' },
-            // 库列 `name` 是 varchar(50)，前端超长会在服务端被截断/拒绝
+            // 库列 `name` 是 varchar(50)，前端超长会在系统被截断/拒绝
             { max: 50, message: '名称不能超过 50 个字符' },
           ]}
         >

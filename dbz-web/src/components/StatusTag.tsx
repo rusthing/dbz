@@ -28,7 +28,7 @@ export interface StatusDetail {
 interface StatusTagProps {
   /** 字典表 */
   dic: DicItem[];
-  /** 服务端返回的整数判别式 */
+  /** 系统返回的整数判别式 */
   value?: number | null;
   /** 悬停详情；不传则只是普通标签 */
   detail?: StatusDetail;

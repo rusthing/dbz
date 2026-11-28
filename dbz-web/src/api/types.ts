@@ -1,7 +1,7 @@
 /**
  * # 接口数据类型
  *
- * 与 `dbz-api` 中的 DTO / VO 一一对应。字段命名遵循服务端 `#[serde(rename_all = "camelCase")]`，
+ * 与 `dbz-api` 中的 DTO / VO 一一对应。字段命名遵循系统 `#[serde(rename_all = "camelCase")]`，
  * 因此 Rust 的 `run_status` 在这里是 `runStatus`。
  *
  * ## 三个容易踩的点
@@ -13,7 +13,7 @@
  */
 
 /**
- * # 服务端 `u64` 字段的线上形态
+ * # 系统 `u64` 字段的线上形态
  *
  * `#[vo]` / DTO 里的 `u64` 会被框架替换成 `robotech::api::U64`，序列化时输出字符串
  * （`"id": "1928374650123456789"`），为的是让 19 位雪花 ID 躲开 `JSON.parse` 的 `2^53` 精度上限。
@@ -33,7 +33,7 @@ export interface Ro<T> {
   result: number;
   /** 结果说明 */
   msg: string;
-  /** 服务端生成响应时的毫秒时间戳（`u64_serde`，序列化为字符串） */
+  /** 系统生成响应时的毫秒时间戳（`u64_serde`，序列化为字符串） */
   timestamp: Id;
   /** 业务数据 */
   extra?: T;
@@ -91,7 +91,7 @@ export type KafkaSaslMechanism = 0 | 1 | 2 | 3;
  * 与 {@link DbzKafkaConnectVo} 是同一套 Kafka 的两面：Connect 记的是 REST 地址
  * （连接器跑在哪台 worker），这条记的是消息集群的地址与认证（信号投到哪）。
  *
- * 没有 `saslPassword` —— 密码只进不出，服务端不返回。
+ * 没有 `saslPassword` —— 密码只进不出，系统不返回。
  */
 export interface DbzKafkaBrokerVo extends AuditFields {
   id: Id;
@@ -159,7 +159,7 @@ export interface DbzKafkaConnectVo extends AuditFields {
 export interface DbzConnectorCompareRow {
   /** 配置项名（库内键按字典序在前，远端独有项按字典序排在其后） */
   key: string;
-  /** 库内配置的值（敏感项已脱敏）；`null` 表示库内没有这一项 */
+  /** 已保存的配置的值（敏感项已脱敏）；`null` 表示库内没有这一项 */
   local?: string | null;
   /** 远端配置的值；`null` 表示远端缺少该配置项（敏感项已脱敏） */
   remote?: string | null;
@@ -209,7 +209,7 @@ export interface DbzConnectorDetectVo {
   nodeType: 'source' | 'sink';
   /** Connect 上使用的连接器名 */
   connectorName: string;
-  /** 库内 connectorConfig 是否为合法 JSON 对象 */
+  /** 已保存的配置 是否为合法 JSON 对象 */
   configValid: boolean;
   /** 检测时 Connect 上是否还存在该连接器 */
   remoteExists: boolean;
@@ -251,7 +251,7 @@ export interface DbzSourceConnectorVo extends AuditFields {
   runMsg?: string | null;
   remark?: string | null;
   enabled: boolean;
-  /** 检测标记：库内配置与 Connect 实际不一致，或远端已不存在（由 Connect / 连接器卡片「检测」写入） */
+  /** 检测标记：已保存的配置与 Connect 实际不一致，或远端已不存在（由 Connect / 连接器卡片「检测」写入） */
   inconsistent: boolean;
   /** 检测不一致时的脱敏对比快照（JSON 文本，由检测/同步写入） */
   inconsistentDetail?: string | null;
@@ -270,7 +270,7 @@ export interface DbzSinkConnectorVo extends AuditFields {
   runMsg?: string | null;
   remark?: string | null;
   enabled: boolean;
-  /** 检测标记：库内配置与 Connect 实际不一致，或远端已不存在（由 Connect / 连接器卡片「检测」写入） */
+  /** 检测标记：已保存的配置与 Connect 实际不一致，或远端已不存在（由 Connect / 连接器卡片「检测」写入） */
   inconsistent: boolean;
   /** 检测不一致时的脱敏对比快照（JSON 文本，由检测/同步写入） */
   inconsistentDetail?: string | null;
@@ -290,7 +290,7 @@ export interface DbzKafkaConnectAddInput {
 /**
  * # 修改集群的请求体
  *
- * 字段全部可选：服务端 ModifyDto 的每个字段都是 `Option`，**没传的字段不会写回**。
+ * 字段全部可选：系统 ModifyDto 的每个字段都是 `Option`，**没传的字段不会写回**。
  * 列表上的启用开关就靠这一点，只提交 `{ id, enabled }`，不必把整条记录带回来。
  */
 export interface DbzKafkaConnectModifyInput extends Partial<DbzKafkaConnectAddInput> {
@@ -333,7 +333,7 @@ export type SignalChannel = 'source' | 'kafka';
 /**
  * # 快照预检结果（`DbzSourceConnectorSnapshotVo`）
  *
- * 服务端按连接器配置解析出来的「这次会快照什么」：源库方言、连的库、信号落点，
+ * 系统按连接器配置解析出来的「这次会快照什么」：源库方言、连的库、信号落点，
  * 以及可快照的表清单。`source` 通道的表清单来自源库的 `information_schema`；
  * `kafka` 通道不连库，返回的是交给连接器展开的正则。
  */
@@ -365,7 +365,7 @@ export interface DbzSourceConnectorSnapshotInput {
   dataCollections: string[];
   /** 快照类型 */
   snapshotType: SnapshotType;
-  /** 用哪条通道；不传由服务端按默认顺序挑 */
+  /** 用哪条通道；不传由系统按默认顺序挑 */
   channel?: SignalChannel;
 }
 
@@ -614,7 +614,7 @@ export interface DbzDeadLetterVo {
   failureCategory: DeadLetterFailureCategory;
   /** 异常子类；1=字段不合规才允许改报文 */
   failureSubtype: DeadLetterFailureSubtype;
-  /** 服务端判定的「是否允许修改报文后重投」 */
+  /** 系统判定的「是否允许修改报文后重投」 */
   canEditPayload: boolean;
   /** 修改后的待投报文；为空表示没改过，原始 payload 永不覆盖 */
   pendingPayload?: unknown | null;

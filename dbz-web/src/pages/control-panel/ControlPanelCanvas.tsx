@@ -322,7 +322,7 @@ function NodeActions({
         ? '集群检测：Kafka 连通性与 topic 清单'
         : node.kind === 'connect'
           ? 'Connect 检测：可达性 / 版本 / worker / 插件'
-          : '一致性检测：库内配置与 Connect 实际配置是否一致，并刷新「不一致」标记与对比快照',
+          : '一致性检测：已保存的配置与 Connect 实际配置是否一致，并刷新「不一致」标记与对比快照',
     icon: <ThunderboltOutlined />,
     loading: checkingKey === node.key,
   });
@@ -1050,7 +1050,7 @@ export default function ControlPanelCanvas({
                     <NodeStatus node={node} />
                     {(node.kind === 'source' || node.kind === 'sink') &&
                       (node.record as ManagedConnectorRecord).inconsistent && (
-                        <Tooltip title="库内配置与 Connect 实际不一致，或远端已不存在；点击查看两边配置并同步">
+                        <Tooltip title="已保存的配置与 Connect 实际不一致，或远端已不存在；点击查看两边配置并同步">
                           <Tag
                             color="warning"
                             className="dbz-graph-inconsistent-tag"

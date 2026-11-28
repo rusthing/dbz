@@ -18,7 +18,7 @@ import { errorMessage } from '../../utils/format';
 import { connectorConfigValueOf } from '../../pages/control-panel/details';
 import type { ManagedConnectorRecord } from '../../pages/control-panel/model';
 
-/** 重置位点的目标：上游/下游各自的 id 与库内配置 */
+/** 重置位点的目标：上游/下游各自的 id 与已保存的配置 */
 export interface ResetOffsetsTarget {
   kind: 'source' | 'sink';
   id: Id;

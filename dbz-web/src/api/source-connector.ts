@@ -41,7 +41,7 @@ export const sourceConnectorApi = {
    * 连不上源库会在这里就报错，而不是等到真正触发时才发现。`kafka` 通道不连库，
    * 返回的是交给连接器展开的表范围正则。
    *
-   * `channel` 留空表示让服务端按默认顺序挑一条可用的（source 优先）。
+   * `channel` 留空表示让系统按默认顺序挑一条可用的（source 优先）。
    */
   snapshotPreview: (id: Id, channel?: SignalChannel): Promise<DbzSourceConnectorSnapshotVo> =>
     apiGet(BASE + '/snapshot/preview', { id, channel }),

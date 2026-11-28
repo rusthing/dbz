@@ -160,7 +160,7 @@ export default function ExportConnectorsModal({
             <Alert
               type="warning"
               showIcon
-              message="含凭据导出会把口令/密钥原样写进 JSON 文件，请只在可信环境之间传递；每个连接器的 sensitiveConfigKeys 会标注敏感字段。"
+              message="含凭据导出会把口令/密钥原样写进 JSON 文件，请只在可信环境之间传递；每个连接器的敏感字段都会标注出来。"
             />
           )}
         </div>

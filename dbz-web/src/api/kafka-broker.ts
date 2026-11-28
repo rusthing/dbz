@@ -33,13 +33,13 @@ export const kafkaBrokerApi = {
   /** 修改（`saslPassword` 留空表示沿用原密码） */
   modify: (input: DbzKafkaBrokerModifyInput): Promise<DbzKafkaBrokerVo> => apiPut(BASE, input),
 
-  /** 删除（名下有 Connect 记录时服务端会拒绝） */
+  /** 删除（名下有 Connect 记录时系统会拒绝） */
   remove: (id: Id): Promise<DbzKafkaBrokerVo> => apiDelete(`${BASE}/${id}`),
 
   /**
    * 检测连通性
    *
-   * 服务端会真去拉一次 topic 列表，并**回写状态**。连不上也是 200，
+   * 系统会真去拉一次 topic 列表，并**回写状态**。连不上也是 200，
    * 看 `reachable` 判断结果——连接不通是业务结论，不是接口错误。
    */
   check: (id: Id): Promise<DbzKafkaBrokerCheckVo> => apiPost(BASE + '/check', { id }),

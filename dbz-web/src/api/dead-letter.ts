@@ -3,7 +3,7 @@
  *
  * 对应 `DbzDeadLetterRouter`，路径前缀 `/dbz/dead-letter`。
  *
- * 死信由 Kafka Connect 写进 DLQ topic，服务端负责增量同步；页面只做查询、重投与
+ * 死信由 Kafka Connect 写进 DLQ topic，系统负责增量同步；页面只做查询、重投与
  * 处置。重投是把报文写回源 topic 让 Connect 重新消费，不再直接 POST 下游地址。
  */
 

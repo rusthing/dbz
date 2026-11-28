@@ -141,7 +141,7 @@ const converterGroup: FieldGroup = {
       label: 'key 携带 schema',
       kind: 'select',
       options: ['true', 'false'],
-      help: 'JsonConverter 下建议 false：下游按普通 JSON 解析更省事。',
+      help: '使用 JsonConverter 时建议关掉：下游按普通 JSON 解析更省事。',
     },
     {
       key: 'value.converter.schemas.enable',
@@ -176,7 +176,7 @@ const SOURCE_GROUPS: FieldGroup[] = [
           'io.debezium.connector.mariadb.MariaDbConnector',
           'io.debezium.connector.postgresql.PostgresConnector',
         ],
-        help: '改这里等于换数据库方言，下面的「捕获范围」会跟着换字段。',
+        help: '改这里等于换数据库类型，下面的「捕获范围」会跟着换字段。',
       },
       {
         key: 'topic.prefix',
@@ -222,7 +222,7 @@ const SOURCE_GROUPS: FieldGroup[] = [
   },
   {
     title: '捕获范围',
-    desc: '都是逗号分隔的正则（写成 JSON 数组也认），写窄了会漏表、写宽了会多读；dbz 的再同步预检也按这里算范围。',
+    desc: '都是逗号分隔的正则（写成 JSON 数组也可以），写窄了会漏表、写宽了会多读；重新同步时的预检也按这里的范围计算。',
     fields: [
       {
         key: 'database.include.list',
@@ -482,7 +482,7 @@ const SINK_GROUPS: FieldGroup[] = [
   },
   {
     title: '容错（Kafka Connect DLQ）',
-    desc: '坏消息由 Kafka Connect 写进 DLQ topic，dbz 从 DLQ 同步到死信页。以下各项在部署连接器时由 dbz 按 [dbz.dead-letter] 强制下发，手改不会生效；重试也由 Connect 负责。',
+    desc: '处理失败的记录由 Kafka Connect 写进死信主题，系统再把死信同步到死信页。以下各项在部署连接器时由系统统一设置，手改不会生效；重试由 Kafka Connect 负责。',
     fields: [
       {
         key: 'errors.tolerance',
@@ -617,7 +617,7 @@ const HTTP_GROUPS: FieldGroup[] = [
         label: 'HTTP 版本',
         kind: 'select',
         options: ['HTTP_1_1', 'HTTP_2'],
-        help: '默认 HTTP_1_1；明文 HTTP/2 需要服务端支持，否则直接连不上。',
+        help: '默认 HTTP_1_1；明文 HTTP/2 需要系统支持，否则直接连不上。',
       },
       {
         key: 'http.content.type',
@@ -662,7 +662,7 @@ const HTTP_GROUPS: FieldGroup[] = [
   },
   {
     title: '容错（Kafka Connect DLQ）',
-    desc: 'errors.* 在部署时由 dbz 按 [dbz.dead-letter] 强制下发，手改不会生效；behavior.on.error 是插件自己的键，不受强制下发影响，要在这里显式设置。',
+    desc: '以 errors. 开头的项在部署时由系统统一设置，手改不会生效；behavior.on.error 是插件自己的配置，不受影响，需要在这里显式设置。',
     fields: [
       {
         key: 'behavior.on.error',
@@ -732,7 +732,7 @@ function httpWarnings(config: Record<string, unknown>): string[] {
   const className = toText(config['connector.class']).toLowerCase();
   if (className.includes('rebue.wheel')) {
     warnings.push(
-      'rebue.wheel.* 是 3.5.x 的类名，对 4xx/5xx 只记日志、不进 DLQ；迁移到 rebue.kafka.* 需要同时改类名与键名',
+      'rebue.wheel.* 是 3.5.x 的类名，对失败的响应只记日志、不进死信；迁移到 rebue.kafka.* 需要同时改类名与键名',
     );
   }
   if (toText(config['http.url']).trim() === '') {
@@ -947,7 +947,7 @@ export function checkConnectorConfig(kind: ConnectorKind, text: string): string 
   if (kind === 'sink' && isHttpSinkClass(toText(parsed['connector.class']))) {
     const url = toText(parsed['http.url']).trim() || toText(parsed['http.api.url']).trim();
     if (url === '') {
-      return 'HTTP Sink 必须填 http.url：缺了连接器一启动就失败';
+      return 'HTTP Sink 必须填写地址：缺了连接器一启动就会失败';
     }
     if (!/^https?:\/\//i.test(url)) {
       return 'HTTP 地址必须以 http:// 或 https:// 开头';
@@ -1256,7 +1256,7 @@ export default function ConnectorConfigEditor({
         <Alert
           type="warning"
           showIcon
-          message="JSON 不合法，图形化不可用"
+          message="JSON 格式不正确，暂时无法用图形化编辑"
           description="先修好 JSON（比如补上括号、给值加上引号），再切回图形化。"
         />
       )}

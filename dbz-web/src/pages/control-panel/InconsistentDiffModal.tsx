@@ -383,7 +383,7 @@ export default function InconsistentDiffModal({
         size="small"
         value={current ?? editableValueOf(row)}
         onChange={(event) => setEdit(row.key, event.target.value)}
-        placeholder={side === 'local' ? '库内配置' : '远端配置'}
+        placeholder={side === 'local' ? '已保存的配置' : '远端配置'}
       />
     );
   };
@@ -413,7 +413,7 @@ export default function InconsistentDiffModal({
       ),
     },
     {
-      title: '库内配置',
+      title: '已保存的配置',
       dataIndex: 'local',
       width: 340,
       render: (_: string, row) => renderValue(row, 'local'),
@@ -428,7 +428,7 @@ export default function InconsistentDiffModal({
 
   const impact =
     direction === 'toRemote'
-      ? '以库内配置为基准，把编辑后的配置下发到远端 Connect：远端连接器会被更新并重新加载，可能有短暂中断或任务重平衡；远端独有的配置项（标记「仅远端」）不在库内配置里，会被一并移除。此操作需要审核口令。'
+      ? '以已保存的配置为基准，把编辑后的配置下发到远端 Connect：远端连接器会被更新并重新加载，可能有短暂中断或任务重平衡；远端独有的配置项（标记「仅远端」）不在已保存的配置里，会被一并移除。此操作需要审核口令。'
       : '以远端 Connect 的实际配置为基准，覆盖库内纳管记录：库内当前配置会被替换，远端不做任何修改；远端独有的配置项会一起写进库内。';
 
   return (
