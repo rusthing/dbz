@@ -122,7 +122,7 @@ export default function KafkaConnectorPage() {
 
       {!selectedId ? (
         <Empty
-          description="请选择一台 Kafka Connect 集群，查看其上真实运行的连接器与插件"
+          description="选择一台 Kafka Connect 集群，查看上面运行的连接器和插件"
           style={{ padding: '48px 0' }}
         />
       ) : (
@@ -158,6 +158,7 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
       title: '连接器名称',
       dataIndex: 'name',
       width: 240,
+      fixed: 'left',
       render: (name: string) => (
         <span className="dbz-mono dbz-ellipsis" title={orDash(name)}>
           {orDash(name)}
@@ -245,7 +246,14 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
 /** # 连接器任务表（只读） */
 function TaskTable({ tasks }: { tasks: KafkaConnectorTaskVo[] }) {
   const columns: ColumnsType<KafkaConnectorTaskVo> = [
-    { title: '任务ID', dataIndex: 'id', width: 90, align: 'center', className: 'dbz-num' },
+    {
+      title: '任务编号',
+      dataIndex: 'id',
+      width: 90,
+      fixed: 'left',
+      align: 'center',
+      className: 'dbz-num',
+    },
     {
       title: '状态',
       dataIndex: 'state',
@@ -299,6 +307,8 @@ function PluginsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
     {
       title: '类名',
       dataIndex: 'class',
+      width: 240,
+      fixed: 'left',
       render: (value: string) => (
         <span className="dbz-mono dbz-ellipsis" title={orDash(value)}>
           {orDash(value)}

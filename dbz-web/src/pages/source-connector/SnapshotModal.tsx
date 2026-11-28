@@ -232,7 +232,7 @@ export default function SnapshotModal({
                 ? '这一步会往 Kafka 信号 topic 投一条 execute-snapshot 信号'
                 : '这一步会往源库的信号表写一条 execute-snapshot 信号'
             }
-            description="Debezium 收到请求后会对选中的表再取一次快照，数据以 op=r 追加到原来的主题。下游必须按主键去重（覆盖写）；只追加不覆盖的消费者会看到重复数据。"
+            description="会对选中的表重新取一次快照，数据追加到原来的主题；下游需按主键去重，否则会看到重复数据。"
           />
 
           {isResync && (
@@ -240,7 +240,7 @@ export default function SnapshotModal({
               type="warning"
               showIcon
               message="增量快照：只重读选中的表，不会重置位点"
-              description="复用该连接器配置里的数据库连接，向源库的信号表写入增量快照请求；同步位点不动，连接器也不会停止。提交成功只能说明请求已写入，是否真的开始取快照，要以 Kafka Connect 的日志为准。"
+              description="通过这条连接器的数据库连接写入快照请求，同步不会中断。提交成功只表示请求已写入，是否开始取快照以集群日志为准。"
             />
           )}
 

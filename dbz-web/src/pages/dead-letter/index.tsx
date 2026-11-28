@@ -175,7 +175,7 @@ function payloadInline(value: unknown): string {
   return JSON.stringify(value ?? null) ?? '';
 }
 
-/** 编辑框里的 JSON：只做前端可读校验，字段检查由服务端按连接器配置做 */
+/** 编辑框里的 JSON：只做前端可读校验，字段检查由系统按连接器配置做 */
 function parsePayloadDraft(text: string): { value?: unknown; error?: string } {
   if (!text.trim()) {
     return { error: '待投报文不能为空' };
@@ -346,7 +346,7 @@ export default function DeadLetterPage() {
                 <span className="dbz-status-row-value">{item.message}</span>
               </div>
             ))}
-            {failed.length > 5 && <div>……其余 {failed.length - 5} 条见服务端日志</div>}
+            {failed.length > 5 && <div>……其余 {failed.length - 5} 条见系统日志</div>}
           </div>
         ),
       });
@@ -539,10 +539,10 @@ export default function DeadLetterPage() {
       }
 
       const header = [
-        '死信ID',
+        '死信编号',
         '状态',
         '下游连接器',
-        '连接器ID',
+        '连接器编号',
         'Topic',
         'Partition',
         'Offset',
@@ -637,15 +637,10 @@ export default function DeadLetterPage() {
 
   const columns: ColumnsType<DbzDeadLetterVo> = [
     {
-      title: '状态',
-      dataIndex: 'status',
-      width: 84,
-      render: (value: DeadLetterStatus) => <StatusTag dic={deadLetterStatusDic} value={value} />,
-    },
-    {
       title: '连接器',
       key: 'connector',
       width: 147,
+      fixed: 'left',
       ellipsis: true,
       render: (_, record) => (
         <div className="dbz-connector-cell">
@@ -655,6 +650,12 @@ export default function DeadLetterPage() {
           <span className="dbz-mono dbz-id">#{shortId(record.connectorId)}</span>
         </div>
       ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 84,
+      render: (value: DeadLetterStatus) => <StatusTag dic={deadLetterStatusDic} value={value} />,
     },
     {
       title: '失败分类',
@@ -977,7 +978,7 @@ export default function DeadLetterPage() {
         showIcon
         style={{ marginBottom: 16 }}
         message="死信来自 Kafka Connect 的 DLQ topic"
-        description="部署下游连接器时会自动注入 errors.tolerance=all 与 errors.deadletterqueue.*；坏记录连同异常上下文写进 DLQ topic，重试也由 Connect 负责。页面索引由 jobx 计划任务增量同步，可点「同步 DLQ」立即拉取。重投 = 把报文写回源 topic 让 Connect 重新消费；下游接口必须把业务失败返回为非 2xx，否则 Connect 视为成功。"
+        description="部署下游连接器时会自动开启错误容忍和死信投递，失败的记录会写入死信主题。点「同步死信」可立即拉取最新记录；重投会把报文写回源主题重新消费。"
       />
 
       {error && (
@@ -1007,7 +1008,7 @@ export default function DeadLetterPage() {
           getCheckboxProps: (record) => ({ disabled: record.status === 1 || record.status === 2 }),
         }}
         locale={{ emptyText: loading ? '加载中…' : '暂无死信记录' }}
-        scroll={{ x: 1078 }}
+        scroll={{ x: 1120 }}
         pagination={{
           current: pageNum,
           pageSize,
@@ -1035,7 +1036,7 @@ export default function DeadLetterPage() {
         destroyOnHidden
       >
         <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-          表示问题已在别处修好，不再需要重投；与「已废弃」不同，后者表示不再处理。处理人与时间由服务端记录，之后可撤销。
+          表示问题已在别处修好，不再需要重投；与「已废弃」不同，后者表示不再处理。处理人与时间由系统记录，之后可撤销。
         </Typography.Paragraph>
         <Input.TextArea
           rows={4}
@@ -1225,7 +1226,7 @@ export default function DeadLetterPage() {
                   ) : (
                     <Empty
                       image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description="还没有保存过待投报文，下面是按当前编辑框提交"
+                      description="还没有保存过待投报文，下面是按当前内容提交"
                     />
                   )}
                 </Col>
@@ -1239,7 +1240,7 @@ export default function DeadLetterPage() {
                   showIcon
                   style={{ marginTop: 16 }}
                   message="修改报文与校验说明"
-                  description="提交前会校验 JSON 合法性与结构；若下游连接器配置声明 pk.fields，服务端还会检查主键字段必填。目标表的列类型没有写在连接器配置里，无法离线做完整类型校验。"
+                  description="提交前会检查 JSON 格式；下游配置里声明了主键时还会检查主键。"
                 />
                 <Typography.Title level={5} style={{ marginTop: 16 }}>
                   <EditOutlined /> 编辑待投报文
@@ -1298,7 +1299,7 @@ export default function DeadLetterPage() {
                 icon={<WarningOutlined />}
                 style={{ marginTop: 16 }}
                 message="该记录不允许修改报文"
-                description="只有异常分类为「数据/格式类」且子类为「字段不合规」的死信可以改报文重投；投递类与其它类异常改报文没有意义，只能按原报文重投或废弃。"
+                description="只有「字段不合规」类的死信可以改报文重投；其他类型只能按原报文重投或废弃。"
               />
             )}
 
@@ -1334,7 +1335,7 @@ export default function DeadLetterPage() {
           showIcon
           icon={<WarningOutlined />}
           message="物理删除，不可恢复"
-          description="「废弃」只是改状态、保留追溯；清理是把页面索引直接删掉，删完查不到。"
+          description="「废弃」只改状态、保留记录；清理会从列表里彻底删除。"
         />
         <div style={{ marginTop: 12 }}>
           清理范围：{purgeScopeText(applied)}。条件取自工具栏当前筛选，要缩小范围请先改筛选再清理。

@@ -1296,7 +1296,7 @@ export default function ControlPanelPage() {
             type="info"
             showIcon
             message="上下游关系固定，连线自动排布"
-            description="连线由下游记录的上游字段决定：下游连接器的上游在 sink 表单里选择；其它节点由「+」新增时的父节点固定。泳道图按归属自动排列节点与走线，不能拖动改接，也不能删除连线。"
+            description="连线由上下游归属自动生成，不能手动改接或删除；泳道按归属自动排列。"
           />
           <div className="dbz-inspector-actions">
             <Button onClick={() => setSelectedEdgeId(null)}>取消选中</Button>
@@ -1316,7 +1316,7 @@ export default function ControlPanelPage() {
           <Typography.Title level={5}>属性检查器</Typography.Title>
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="选中节点查看已保存的配置、统一状态、任务与异常；选中连线查看上下游归属说明。"
+            description="选中节点可看配置、状态与异常；选中连线可看上下游归属。"
           />
           <div className="dbz-inspector-tip">
             <p>新增下级走节点底部的「+」按钮；下游连接器的上游在 sink 表单里选择。</p>
@@ -1609,7 +1609,7 @@ export default function ControlPanelPage() {
                   type="info"
                   showIcon
                   message="连接器已停用"
-                  description="已停用的连接器不发起实时请求，状态直接显示为已停用，也不会有新的任务与异常。"
+                  description="已停用的连接器不会发起请求，状态显示为已停用。"
                 />
               )}
 
@@ -2166,7 +2166,7 @@ export default function ControlPanelPage() {
               type="warning"
               showIcon
               message="删除不可恢复"
-              description="连接器会同时从 Kafka Connect 注销；需要保留下游连接器，请先改挂到其他 Connect。"
+              description="连接器会同时从 Kafka Connect 上注销；要保留下游连接器，请先改挂到其他集群。"
             />
             <div className="dbz-delete-password">
               <Typography.Text strong>审核口令（未设置时使用登录口令）</Typography.Text>

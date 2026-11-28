@@ -1257,7 +1257,7 @@ export default function ConnectorConfigEditor({
           type="warning"
           showIcon
           message="JSON 格式不正确，暂时无法用图形化编辑"
-          description="先修好 JSON（比如补上括号、给值加上引号），再切回图形化。"
+          description="先修好 JSON，再切回图形化。"
         />
       )}
 
@@ -1270,7 +1270,7 @@ export default function ConnectorConfigEditor({
               type="warning"
               showIcon
               message={`还缺必填项：${missing.join('、')}`}
-              description="缺这些项时连接器会在部署阶段失败，或捕获范围与预期不符。"
+              description="缺这些项时连接器可能部署失败，或捕获范围不对。"
             />
           )}
           {warnings.length > 0 && (

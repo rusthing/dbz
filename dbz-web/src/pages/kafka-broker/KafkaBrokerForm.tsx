@@ -228,7 +228,7 @@ export default function KafkaBrokerForm({ open, record, onCancel, onSuccess }: K
           type="info"
           showIcon
           message="新增后建议点一次「检测」"
-          description="检测会真去拉一次 topic 列表并把结果写进状态；建记录时不去连集群，集群暂时没上线也能先把配置存下来。"
+          description="检测会实际连一次集群拉取主题列表；保存配置不会连集群。"
         />
       </Form>
     </Modal>
