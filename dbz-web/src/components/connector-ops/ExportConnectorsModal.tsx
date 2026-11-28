@@ -104,7 +104,7 @@ export default function ExportConnectorsModal({
         );
       } else {
         message.success(
-          `已导出 ${file.connectors.length} 个连接器（含凭据，敏感字段已在 sensitiveConfigKeys 中标注）`,
+          `已导出 ${file.connectors.length} 个连接器（含凭据，敏感字段已标注）`,
         );
       }
       onClose();
@@ -160,7 +160,7 @@ export default function ExportConnectorsModal({
             <Alert
               type="warning"
               showIcon
-              message="含凭据导出会把口令/密钥原样写进 JSON 文件，请只在可信环境之间传递；每个连接器的敏感字段都会标注出来。"
+              message="含凭据导出会把口令和密钥原样写进文件，请只在可信环境之间传递。"
             />
           )}
         </div>

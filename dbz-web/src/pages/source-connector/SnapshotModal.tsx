@@ -142,8 +142,8 @@ export default function SnapshotModal({
       });
       message.success(
         channel === 'kafka'
-          ? '快照请求已发送到 Kafka 的专用主题；是否真的开始取快照，要以 Kafka Connect 的日志为准'
-          : '快照请求已写入源库的信号表；是否真的开始取快照，要以 Kafka Connect 的日志为准',
+          ? '快照请求已发到 Kafka 主题；是否真的开始取，以 Kafka Connect 日志为准'
+          : '快照请求已写入源库信号表；是否真的开始取，以 Kafka Connect 日志为准',
       );
       onClose();
     } catch (reason) {
@@ -229,7 +229,7 @@ export default function SnapshotModal({
             showIcon
             message={
               isKafka
-                ? '这一步会往 Kafka 信号 topic 投一条 execute-snapshot 信号'
+                ? '会往 Kafka 信号主题投一条 execute-snapshot 信号'
                 : '这一步会往源库的信号表写一条 execute-snapshot 信号'
             }
             description="会对选中的表重新取一次快照，数据追加到原来的主题；下游需按主键去重，否则会看到重复数据。"
@@ -292,8 +292,8 @@ export default function SnapshotModal({
             />
             <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
               {isKafka
-                ? '范围取自连接器的 table.include.list（或库/模式范围），按正则原样交给 Debezium 展开；Kafka 通道不连源库，因此无法核对表是否真的存在。'
-                : '清单来自源库 information_schema，已按连接器的捕获范围过滤（信号表自身除外）；至少选一张才能提交。'}
+                ? '范围取自连接器的 table.include.list（或库/模式范围），原样交给 Debezium 展开；Kafka 通道不连源库，无法核对表是否真的存在。'
+                : '清单来自源库 information_schema，已按捕获范围过滤（不含信号表）；至少选一张才能提交。'}
             </Typography.Text>
           </div>
 

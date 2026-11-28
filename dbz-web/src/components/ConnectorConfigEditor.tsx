@@ -132,7 +132,7 @@ const CONVERTER_OPTIONS = [
 /** 序列化分组：上下游通用 */
 const converterGroup: FieldGroup = {
   title: '序列化',
-  desc: 'converter 决定写进 / 读出 Kafka 的消息格式，两端要一致，否则下游解析不了。',
+  desc: 'converter 决定消息写进 Kafka 的格式，上下游两端要一致。',
   fields: [
     { key: 'key.converter', label: 'key 转换器', kind: 'select', freeform: true, options: CONVERTER_OPTIONS },
     { key: 'value.converter', label: 'value 转换器', kind: 'select', freeform: true, options: CONVERTER_OPTIONS },
@@ -163,7 +163,7 @@ const converterGroup: FieldGroup = {
 const SOURCE_GROUPS: FieldGroup[] = [
   {
     title: '基本信息',
-    desc: '连接器类与 topic 前缀：前缀决定了 Kafka 上的 topic 名，也决定 Kafka 信号的消息 key。',
+    desc: '前缀决定 Kafka 上的主题名，也决定信号消息的 key。',
     fields: [
       {
         key: 'connector.class',
@@ -190,7 +190,7 @@ const SOURCE_GROUPS: FieldGroup[] = [
   },
   {
     title: '源库连接',
-    desc: 'Debezium 用这个账号读变更；dbz 的「再同步」走信号表时也用同一套账号。',
+    desc: 'Debezium 用这个账号读变更，「重新同步」的信号也用它。',
     fields: [
       { key: 'database.hostname', label: '主机', kind: 'text', required: true, placeholder: '10.0.0.1' },
       {
@@ -215,14 +215,14 @@ const SOURCE_GROUPS: FieldGroup[] = [
         kind: 'select',
         freeform: true,
         options: ['pgoutput', 'wal2json', 'decoderbufs'],
-        help: 'PostgreSQL 专用：pgoutput 是逻辑复制自带的，不用额外装；改插件要重建 publication。',
+        help: 'PostgreSQL 专用：pgoutput 逻辑复制自带，不用另装；换插件要重建 publication。',
         dialects: ['postgres'],
       },
     ],
   },
   {
     title: '捕获范围',
-    desc: '都是逗号分隔的正则（写成 JSON 数组也可以），写窄了会漏表、写宽了会多读；重新同步时的预检也按这里的范围计算。',
+    desc: '逗号分隔的正则（也可写成 JSON 数组）。写窄会漏表，写宽会多读；重新同步的预检也按这里算。',
     fields: [
       {
         key: 'database.include.list',
@@ -258,7 +258,7 @@ const SOURCE_GROUPS: FieldGroup[] = [
         label: '启用的信号通道',
         kind: 'select',
         options: ['source', 'source,kafka', 'kafka'],
-        help: '不填等价于 source。选 kafka 时要配下面的 topic；broker 地址留空会自动填成这颗连接器所在 Connect 关联集群的地址。',
+        help: '不填等同 source。选 kafka 时要填下面的 topic；broker 留空会自动用所在集群的地址。',
       },
       {
         key: 'signal.data.collection',
@@ -278,13 +278,13 @@ const SOURCE_GROUPS: FieldGroup[] = [
         label: '信号 broker 地址（kafka 通道）',
         kind: 'text',
         placeholder: '10.0.0.1:9092',
-        help: '留空会在保存时自动填成关联 Kafka 集群的地址（Debezium 这个键没有默认值，也不会沿用 worker，留空老版本会直接起不来）。填了就要和集群地址一致，否则信号投过去没人读。',
+        help: '留空会自动用关联集群的地址（Debezium 这个键没有默认值，老版本留空会起不来）。填了就必须和集群地址一致，否则信号没人读。',
       },
     ],
   },
   {
     title: '快照',
-    desc: 'snapshot.mode 决定首次启动读什么；重置位点后重做全量就靠 initial。',
+    desc: '决定首次启动读什么；重置位点后重做全量靠 initial。',
     fields: [
       {
         key: 'snapshot.mode',
@@ -308,7 +308,7 @@ const SOURCE_GROUPS: FieldGroup[] = [
           no_data: '需要时只补表结构，同样不搬数据',
           configuration_based: '只快照 snapshot.include.collection.list 里列出的表',
         },
-        help: '拿不准就 initial；只要增量、不要历史数据用 schema_only。两条信号通道的「重新同步」不用改这里。',
+        help: '拿不准就用 initial；只要增量、不要历史数据用 schema_only。两条信号通道的「重新同步」不受这里影响。',
       },
     ],
   },
@@ -387,7 +387,7 @@ const SINK_GROUPS: FieldGroup[] = [
         kind: 'text',
         required: true,
         placeholder: 'orders.orders.t_order',
-        help: '与上游「topic 前缀 + 库 + 表」拼出来的名字一致，多个用逗号分隔；可在「控制面板」的 Kafka 集群检测结果里核对 topic 列表。',
+        help: '要和「主题前缀 + 库 + 表」拼出来的名字一致，多个用逗号分隔；可在「控制面板」的检测结果里核对。',
       },
       {
         key: 'tasks.max',
@@ -428,7 +428,7 @@ const SINK_GROUPS: FieldGroup[] = [
         label: '主键来源',
         kind: 'select',
         options: ['record_key', 'record_value', 'none'],
-        help: 'record_key 取 Kafka 消息 key（上游开了 schemas.enable 才可能是结构体）；record_value 从下面填的字段取。',
+        help: 'record_key 取消息 key（上游开了 schemas.enable 才可能是结构体）；record_value 从下面填的字段取。',
       },
       {
         key: 'primary.key.fields',
@@ -463,7 +463,7 @@ const SINK_GROUPS: FieldGroup[] = [
         label: '记录级失败',
         kind: 'select',
         options: ['fail', 'report', 'skip'],
-        help: 'fail 抛给框架（一条 4xx 会杀掉任务，errors.tolerance=all 不兜 put() 异常）；report 逐条进 DLQ 且任务继续（新版插件默认）；skip 直接丢弃。',
+        help: 'fail：抛给框架，一条 4xx 就能让任务退出（errors.tolerance=all 兜不住）；report：坏记录逐条进死信，任务继续（新版默认）；skip：直接丢弃。',
       },
       {
         key: 'http.batch.enabled',
@@ -482,7 +482,7 @@ const SINK_GROUPS: FieldGroup[] = [
   },
   {
     title: '容错（Kafka Connect DLQ）',
-    desc: '处理失败的记录由 Kafka Connect 写进死信主题，系统再把死信同步到死信页。以下各项在部署连接器时由系统统一设置，手改不会生效；重试由 Kafka Connect 负责。',
+    desc: '失败的记录由 Kafka Connect 写进死信主题，再同步到死信页。以下各项部署时由系统统一设置，手改不生效。',
     fields: [
       {
         key: 'errors.tolerance',
@@ -496,7 +496,7 @@ const SINK_GROUPS: FieldGroup[] = [
         label: '死信 topic',
         kind: 'text',
         placeholder: 'dbz-connect-dlq',
-        help: '全局共用一个 DLQ topic，靠 __connect.errors.* 头区分来源；不能被 topics / topics.regex 覆盖。',
+        help: '全局共用一个死信主题，靠 __connect.errors.* 头区分来源；不能被 topics 覆盖。',
       },
       {
         key: 'errors.deadletterqueue.topic.replication.factor',
@@ -509,7 +509,7 @@ const SINK_GROUPS: FieldGroup[] = [
         label: '带上错误上下文头',
         kind: 'select',
         options: ['true', 'false'],
-        help: '固定为 true：DLQ 记录才带原始 topic/partition/offset 与异常类名、消息、堆栈。',
+        help: '固定 true：死信记录才带原始主题、分区、位点与异常信息。',
       },
       {
         key: 'errors.retry.timeout',
@@ -584,7 +584,7 @@ const HTTP_GROUPS: FieldGroup[] = [
           'rebue.wheel.kafka.httpsink.HttpSinkConnector',
           'io.confluent.connect.http.HttpSinkConnector',
         ],
-        help: 'rebue.kafka.* 为自研实现，键名统一用 http.*；rebue.wheel.*（3.5.x）与 Confluent 版的键名不同，选错会得到一堆无效配置。',
+        help: '自研插件统一用 http.* 键名；rebue.wheel.*（3.5.x）与 Confluent 版键名不同，选错会生成一堆无效配置。',
       },
       {
         key: 'topics',
@@ -636,7 +636,7 @@ const HTTP_GROUPS: FieldGroup[] = [
   converterGroup,
   {
     title: '重试',
-    desc: '4xx 直接失败进 DLQ；408/429/5xx 与超时才重试，重试由插件与框架两层承担。',
+    desc: '4xx 直接进死信；408/429/5xx 和超时才重试，插件和框架各管一层。',
     fields: [
       {
         key: 'http.retry.max',
@@ -656,13 +656,13 @@ const HTTP_GROUPS: FieldGroup[] = [
         label: '单次投递预算(ms)',
         kind: 'text',
         placeholder: '60000',
-        help: '必须明显小于 consumer 的 max.poll.interval.ms，否则重试期间会被踢出消费组并触发重复投递。',
+        help: '必须明显小于消费端的 max.poll.interval.ms，否则重试时会被踢出消费组，造成重复投递。',
       },
     ],
   },
   {
     title: '容错（Kafka Connect DLQ）',
-    desc: '以 errors. 开头的项在部署时由系统统一设置，手改不会生效；behavior.on.error 是插件自己的配置，不受影响，需要在这里显式设置。',
+    desc: 'errors. 开头的项部署时由系统统一设置，手改不生效；behavior.on.error 属于插件配置，要在这里单独设置。',
     fields: [
       {
         key: 'behavior.on.error',
@@ -674,14 +674,14 @@ const HTTP_GROUPS: FieldGroup[] = [
           fail: '抛给框架：4xx 会杀掉任务，别和 all 搭着用',
           skip: '直接丢弃，不进 DLQ',
         },
-        help: '不填走插件默认值：新版 report、旧版 fail。集群里若还混跑旧 jar，建议显式写 report，避免换版前后行为不一致。',
+        help: '不填用插件默认值：新版 report、旧版 fail。集群里还有旧版本时，建议显式写 report。',
       },
       {
         key: 'errors.tolerance',
         label: '错误容忍',
         kind: 'select',
         options: ['none', 'all'],
-        help: '固定为 all：框架层的一条坏消息不能停掉整个任务；但 KIP-610 之后它不兜插件 put() 抛出的异常，那条路径由 behavior.on.error 决定。',
+        help: '固定 all：坏消息不会停掉任务；但 put() 抛出的异常它兜不住，那类由 behavior.on.error 决定。',
       },
       {
         key: 'errors.deadletterqueue.topic.name',
@@ -732,7 +732,7 @@ function httpWarnings(config: Record<string, unknown>): string[] {
   const className = toText(config['connector.class']).toLowerCase();
   if (className.includes('rebue.wheel')) {
     warnings.push(
-      'rebue.wheel.* 是 3.5.x 的类名，对失败的响应只记日志、不进死信；迁移到 rebue.kafka.* 需要同时改类名与键名',
+      'rebue.wheel.* 是 3.5.x 的类名，失败响应只记日志、不进死信；迁移到 rebue.kafka.* 要同时改类名和键名',
     );
   }
   if (toText(config['http.url']).trim() === '') {
@@ -765,12 +765,12 @@ function httpHints(config: Record<string, unknown>): string[] {
   const behavior = toText(config['behavior.on.error']).trim();
   if (behavior === 'fail') {
     return [
-      'errors.tolerance=all + behavior.on.error=fail：Connect 不会用 errors.tolerance 兜住 put() 抛出的异常，一条 4xx 会让任务退出、DLQ 为空且 offset 不提交，坏记录每轮重启都会重放；改成 report 让坏记录逐条进死信',
+      '这组配法有问题：一条 4xx 就会让任务退出，死信为空、位点也不提交，重启后坏记录反复重放。改成 report 才会逐条进死信。',
     ];
   }
   if (behavior === '') {
     return [
-      '没写 behavior.on.error：新版插件默认 report（坏记录逐条进 DLQ），旧版 jar 默认 fail（会杀任务）；建议显式写 report',
+      '没写 behavior.on.error：新版默认 report（进死信），旧版默认 fail（会杀掉任务）；建议显式写 report',
     ];
   }
   return [];

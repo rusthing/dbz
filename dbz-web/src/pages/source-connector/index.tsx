@@ -95,7 +95,7 @@ export default function SourceConnectorPage() {
     modal.confirm({
       title: `删除上游连接器「${record.name}」？`,
       content:
-        '删除会先从集群注销该连接器，成功后再删除记录；注销失败则本次删除失败。若仍有下游挂载在本连接器上，服务端会拒绝删除，请先处理下游。',
+        '删除会先从集群注销连接器，再删除记录；注销失败则删除失败。若仍有下游挂载，删除会被阻止，请先处理下游。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -136,7 +136,7 @@ export default function SourceConnectorPage() {
     modal.confirm({
       title: `重启连接器「${record.name}」？`,
       content:
-        '会重启集群上运行的连接器及其任务，不修改库内配置；状态由下一轮检查回写。',
+        '会重启集群上运行的连接器及其任务，不修改已保存的配置；状态由下一轮检查回写。',
       okText: '重启',
       cancelText: '取消',
       onOk: async () => {
@@ -159,6 +159,7 @@ export default function SourceConnectorPage() {
       title: '名称',
       dataIndex: 'name',
       width: 150,
+      fixed: 'left',
       render: (name: string, record) => (
         <Space direction="vertical" size={0}>
           <span className="dbz-ellipsis" style={{ fontWeight: 500 }} title={orDash(name)}>
@@ -224,24 +225,9 @@ export default function SourceConnectorPage() {
       ),
     },
     {
-      title: '启用',
-      dataIndex: 'enabled',
-      width: 80,
-      render: (enabled: boolean, record) => (
-        <EnabledSwitch
-          enabled={enabled}
-          name={record.name}
-          confirmContent="禁用后该连接器不参与健康检查，并会先从集群上注销；重新启用时再当场部署回去。"
-          onToggle={async (next) => {
-            await sourceConnectorApi.modify({ id: record.id, enabled: next });
-            reload();
-          }}
-        />
-      ),
-    },
-    {
       title: '备注',
       dataIndex: 'remark',
+      width: 120,
       ellipsis: true,
       render: (remark?: string | null) => (
         <span className="dbz-ellipsis" title={orDash(remark)}>
@@ -255,6 +241,23 @@ export default function SourceConnectorPage() {
       width: 150,
       className: 'dbz-num',
       render: (ms: string) => formatMs(ms),
+    },
+    {
+      title: '启用',
+      dataIndex: 'enabled',
+      width: 100,
+      fixed: 'right',
+      render: (enabled: boolean, record) => (
+        <EnabledSwitch
+          enabled={enabled}
+          name={record.name}
+          confirmContent="禁用后该连接器不参与健康检查，并会先从集群上注销；重新启用时再当场部署回去。"
+          onToggle={async (next) => {
+            await sourceConnectorApi.modify({ id: record.id, enabled: next });
+            reload();
+          }}
+        />
+      ),
     },
     {
       title: '操作',
@@ -443,7 +446,7 @@ export default function SourceConnectorPage() {
         columns={columns}
         dataSource={data.list}
         locale={{ emptyText: loading ? '加载中…' : '暂无上游连接器' }}
-        scroll={{ x: 1340 }}
+        scroll={{ x: 1420 }}
         pagination={{
           current: pageNum,
           pageSize,

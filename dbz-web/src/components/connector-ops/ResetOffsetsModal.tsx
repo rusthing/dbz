@@ -40,18 +40,18 @@ interface ResetOffsetsModalProps {
 function sinkOffsetHint(record: DbzSinkConnectorVo): string {
   const value = connectorConfigValueOf(record, 'auto.offset.reset').toLowerCase();
   if (value === 'earliest') {
-    return '该连接器的 auto.offset.reset=earliest：清空位点后会从 topic 最早位置重新消费，历史消息会全部重投下游，可能造成重复写入与死信。';
+    return 'auto.offset.reset=earliest：清空位点后会从最早位置重读，历史消息全部重投下游，可能重复写入并产生死信。';
   }
   if (value === 'latest') {
-    return '该连接器的 auto.offset.reset=latest：清空位点后会直接跳到 topic 当前末尾，历史消息不会补投，等于放弃这段区间的数据。';
+    return 'auto.offset.reset=latest：清空位点后直接跳到末尾，历史消息不会补投。';
   }
-  return `该连接器未显式配置 auto.offset.reset（值为「${value || '未配置'}」），按 Kafka 默认 latest 处理：清空位点后会跳到 topic 当前末尾，历史消息不会补投，等于放弃这段区间的数据。`;
+  return `未设置 auto.offset.reset（当前为「${value || '未配置'}」），按 Kafka 默认 latest 处理：清空位点后跳到末尾，历史消息不会补投。`;
 }
 
 /** 上游清空位点会触发的快照行为 */
 function sourceSnapshotHint(record: DbzSourceConnectorVo): string {
   const mode = connectorConfigValueOf(record, 'snapshot.mode') || '未配置';
-  return `当前 snapshot.mode=${mode}：清空位点后会重新做一次全量快照，整库整表重读，下游会被重灌一遍。耗时与源库压力取决于数据量，请在低峰期执行。`;
+  return `当前 snapshot.mode=${mode}：清空位点后会重做一次全量快照，整库重读、下游被重灌。数据量大时请在低峰期执行。`;
 }
 
 /** 重置位点的步骤文案 */

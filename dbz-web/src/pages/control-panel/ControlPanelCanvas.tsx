@@ -322,7 +322,7 @@ function NodeActions({
         ? '集群检测：Kafka 连通性与 topic 清单'
         : node.kind === 'connect'
           ? 'Connect 检测：可达性 / 版本 / worker / 插件'
-          : '一致性检测：已保存的配置与 Connect 实际配置是否一致，并刷新「不一致」标记与对比快照',
+          : '比对已保存的配置与 Connect 实际配置，刷新「不一致」标记',
     icon: <ThunderboltOutlined />,
     loading: checkingKey === node.key,
   });
@@ -376,7 +376,7 @@ function NodeActions({
   if (node.kind === 'broker') {
     rightItems.push({
       action: 'backup-cluster',
-      title: '导出整个 Kafka 集群（含 Connect 与连接器，文件含 sasl_password 等敏感信息）',
+      title: '导出整个集群（含 Connect 与连接器，文件含敏感凭据）',
       icon: <DownloadOutlined />,
     });
     rightItems.push({
@@ -390,7 +390,7 @@ function NodeActions({
   if (node.kind === 'source') {
     rightItems.push({
       action: 'resync',
-      title: '重新同步：选表后写 execute-snapshot（增量），不重置位点、不停止连接器',
+      title: '重新同步：选表后发增量快照请求，不重置位点、不停止连接器',
       icon: <SyncOutlined />,
     });
   }
@@ -1050,7 +1050,7 @@ export default function ControlPanelCanvas({
                     <NodeStatus node={node} />
                     {(node.kind === 'source' || node.kind === 'sink') &&
                       (node.record as ManagedConnectorRecord).inconsistent && (
-                        <Tooltip title="已保存的配置与 Connect 实际不一致，或远端已不存在；点击查看两边配置并同步">
+                        <Tooltip title="已保存的配置与 Connect 实际不一致，或远端已不存在；点开可对比并同步">
                           <Tag
                             color="warning"
                             className="dbz-graph-inconsistent-tag"

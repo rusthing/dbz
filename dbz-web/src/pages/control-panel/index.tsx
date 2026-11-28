@@ -1244,7 +1244,7 @@ export default function ControlPanelPage() {
       downloadJson(backupFileName(file.broker.name), file);
       const connectors = file.connects.reduce((sum, item) => sum + item.connectors.length, 0);
       message.success(
-        `已导出 Kafka 集群「${file.broker.name}」：${file.connects.length} 台 Connect，${connectors} 个连接器（含凭据）`,
+        `已导出集群「${file.broker.name}」：${file.connects.length} 台 Connect、${connectors} 个连接器（含凭据）`,
       );
       setBackupTarget(null);
     } catch (reason) {
@@ -1815,7 +1815,7 @@ export default function ControlPanelPage() {
             icon={<DownloadOutlined />}
             title={
               currentBroker
-                ? `导出当前集群「${currentBroker.name}」（含 Connect 与连接器，文件含 sasl_password 等敏感信息）`
+                ? `导出当前集群「${currentBroker.name}」（含 Connect 与连接器，文件含敏感凭据）`
                 : '先选中一个 Kafka 集群再导出'
             }
             data-cluster-export
@@ -1830,7 +1830,7 @@ export default function ControlPanelPage() {
           </Button>
           <Button
             icon={<UploadOutlined />}
-            title="从备份 JSON 导入整颗集群（含 Connect 与连接器），目标环境还没有该集群时用它"
+            title="从备份 JSON 导入整个集群（含 Connect 与连接器），用于目标环境还没有该集群时"
             data-cluster-import
             onClick={() => {
               if (clusterImportFileRef.current) {
@@ -2041,7 +2041,7 @@ export default function ControlPanelPage() {
           <Alert
             type="warning"
             showIcon
-            message="备份文件包含 sasl_password 等敏感凭据，恢复后可直接连上集群；请只在可信环境之间传递，并妥善保管文件。"
+            message="备份文件含 sasl_password 等凭据，恢复后可直接连上集群；请只在可信环境之间传递。"
           />
           {backupConnectCount === 0 && (
             <Alert

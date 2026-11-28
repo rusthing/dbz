@@ -410,7 +410,7 @@ export default function DeadLetterPage() {
     modal.confirm({
       title: '用修改后的报文重投 1 条死信？',
       content:
-        '待投报文会另外保存，原始报文不会被覆盖；报文会写回源 topic 由 Kafka Connect 重新消费，写入成功即转为「已重投」，失败原因会回写到本条死信。',
+        '待投报文单独保存，原始报文不会被覆盖；报文写回源主题后由 Kafka Connect 重新消费，成功即「已重投」，失败原因写回本条。',
       okText: '改后重投',
       cancelText: '取消',
       onOk: () => retryRecords([detail], payloadDraft),
@@ -450,7 +450,7 @@ export default function DeadLetterPage() {
     modal.confirm({
       title: `重投 ${records.length} 条死信？`,
       content:
-        '会把原始报文写回源 topic，由 Kafka Connect 重新走一遍下游链路；写入成功即转为「已重投」，否则保持「待处理」。源 topic 若被多条下游连接器订阅，它们都会再收到一次，请确认后再重投。',
+        '把原始报文写回源主题，由 Kafka Connect 重新走一遍下游；成功即「已重投」，否则仍「待处理」。若源主题被多个下游订阅，它们都会再收到一次。',
       okText: '重投',
       cancelText: '取消',
       onOk: () => retryRecords(records),

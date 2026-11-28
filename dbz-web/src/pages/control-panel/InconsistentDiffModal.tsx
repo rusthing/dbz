@@ -400,7 +400,7 @@ export default function InconsistentDiffModal({
           </Typography.Text>
           {row.changed && !row.remoteOnly && <Tag color="warning">差异</Tag>}
           {row.remoteOnly && (
-            <Tooltip title="该项只在远端 Connect 上存在，库内没有纳管：下发会以库内为准整体覆盖（这一项被移除），写回则把它补进库内">
+            <Tooltip title="这一项只在远端存在、库内没纳管：下发会把它移除，写回则补进库内">
               <Tag color="geekblue">仅远端</Tag>
             </Tooltip>
           )}
@@ -428,8 +428,8 @@ export default function InconsistentDiffModal({
 
   const impact =
     direction === 'toRemote'
-      ? '以已保存的配置为基准，把编辑后的配置下发到远端 Connect：远端连接器会被更新并重新加载，可能有短暂中断或任务重平衡；远端独有的配置项（标记「仅远端」）不在已保存的配置里，会被一并移除。此操作需要审核口令。'
-      : '以远端 Connect 的实际配置为基准，覆盖库内纳管记录：库内当前配置会被替换，远端不做任何修改；远端独有的配置项会一起写进库内。';
+      ? '以已保存的配置为准下发到远端 Connect：连接器会更新并重新加载，可能有短暂中断或任务重平衡；标记「仅远端」的多余项会被移除。需要审核口令。'
+      : '以远端 Connect 的实际配置为准覆盖库内记录：库内配置被替换，远端不改；远端独有的项会一并写进库内。';
 
   return (
     <Modal

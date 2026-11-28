@@ -258,7 +258,7 @@ export default function ImportConnectorsModal({
       const id = sourceLookup.get(connectorName);
       if (!id) {
         throw new Error(
-          `缺少上游连接器「${row.upstream?.name || connectorName}」（connectorName=${connectorName}），目标 Connect 上没有对应的纳管记录`,
+          `缺少上游连接器「${row.upstream?.name || connectorName}」（connectorName=${connectorName}），目标 Connect 上没有对应记录`,
         );
       }
       return id;

@@ -50,7 +50,7 @@ interface FilterDraft {
  * 状态悬停详情
  *
  * 列表里的状态是「最近一次检测」的结论，悬停要回答的是：怎么连、什么时候得出的、
- * 失败原因是什么。原因由服务端在检测时写进 `run_msg`，不看这份就得去翻日志。
+ * 失败原因是什么。原因由系统在检测时写进 `run_msg`，不看这份就得去翻日志。
  */
 function statusDetailOf(record: DbzKafkaBrokerVo): StatusDetail {
   const auth =
@@ -116,7 +116,7 @@ export default function KafkaBrokerPage() {
       } else {
         modal.warning({
           title: `「${record.name}」连接失败`,
-          content: result.message ?? '未返回失败原因',
+          content: result.message ?? '没有返回失败原因',
           okText: '知道了',
         });
       }
@@ -131,7 +131,7 @@ export default function KafkaBrokerPage() {
   const handleDelete = (record: DbzKafkaBrokerVo) => {
     modal.confirm({
       title: `删除 Kafka 集群「${record.name}」？`,
-      content: '还有 Kafka Connect 记录挂在它上面时服务端会拒绝删除，请先删除或改挂这些记录。',
+      content: '如果还有集群或连接器记录挂在它上面，删除会被阻止；请先删除或改挂这些记录。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
@@ -152,7 +152,7 @@ export default function KafkaBrokerPage() {
     modal.confirm({
       title: `导出 Kafka 集群「${record.name}」？`,
       content:
-        '备份包含集群连接与认证配置、名下 Connect 及其连接器；文件含 sasl_password 等敏感凭据，请只在可信环境之间传递并妥善保管。',
+        '备份含集群连接与认证配置、名下 Connect 及其连接器；文件里有 sasl_password 等凭据，请只在可信环境之间传递。',
       okText: '下载备份文件',
       cancelText: '取消',
       onOk: async () => {
@@ -164,7 +164,7 @@ export default function KafkaBrokerPage() {
             0,
           );
           message.success(
-            `已导出 Kafka 集群「${file.broker.name}」：${file.connects.length} 台 Connect，${connectors} 个连接器（含凭据）`,
+            `已导出集群「${file.broker.name}」：${file.connects.length} 台 Connect、${connectors} 个连接器（含凭据）`,
           );
         } catch (reason) {
           message.error(`导出失败：${errorMessage(reason)}`);
@@ -188,6 +188,7 @@ export default function KafkaBrokerPage() {
       title: '名称',
       dataIndex: 'name',
       width: 150,
+      fixed: 'left',
       render: (name: string, record) => (
         <Space direction="vertical" size={0}>
           <span className="dbz-ellipsis" style={{ fontWeight: 500 }} title={orDash(name)}>
@@ -234,29 +235,31 @@ export default function KafkaBrokerPage() {
       ),
     },
     {
-      title: '启用',
-      dataIndex: 'enabled',
-      width: 80,
-      render: (enabled: boolean, record) => (
-        <EnabledSwitch
-          enabled={enabled}
-          name={record.name}
-          confirmContent="禁用后这台集群不参与健康检查，挂在它上面的连接器发不了 Kafka 信号；重新启用后由下一轮检查重新判定状态。"
-          onToggle={async (next) => {
-            await kafkaBrokerApi.modify({ id: record.id, enabled: next });
-            reload();
-          }}
-        />
-      ),
-    },
-    {
       title: '备注',
       dataIndex: 'remark',
+      width: 110,
       ellipsis: true,
       render: (remark?: string | null) => (
         <span className="dbz-ellipsis" title={orDash(remark)}>
           {orDash(remark)}
         </span>
+      ),
+    },
+    {
+      title: '启用',
+      dataIndex: 'enabled',
+      width: 100,
+      fixed: 'right',
+      render: (enabled: boolean, record) => (
+        <EnabledSwitch
+          enabled={enabled}
+          name={record.name}
+          confirmContent="禁用后这台集群不参与健康检查，挂在它上面的连接器发不了 Kafka 信号；重新启用后下一轮检查会重新判定。"
+          onToggle={async (next) => {
+            await kafkaBrokerApi.modify({ id: record.id, enabled: next });
+            reload();
+          }}
+        />
       ),
     },
     {
@@ -401,7 +404,7 @@ export default function KafkaBrokerPage() {
         columns={columns}
         dataSource={data.list}
         locale={{ emptyText: loading ? '加载中…' : '暂无 Kafka 集群' }}
-        scroll={{ x: 1160 }}
+        scroll={{ x: 1180 }}
         pagination={{
           current: pageNum,
           pageSize,

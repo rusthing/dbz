@@ -167,7 +167,7 @@ export default function KafkaBrokerForm({ open, record, onCancel, onSuccess }: K
         <Form.Item
           name="securityProtocol"
           label="安全协议"
-          extra="TLS 需要证书与 CA 配置，暂不支持；这两项是 dbz 真正连得上的取值。选了 SASL_PLAINTEXT 才需要下面的机制与账号。"
+          extra="TLS 需要证书与 CA 配置，暂不支持；这两项是能真正连上的取值。选了 SASL_PLAINTEXT 才需要下面的账号。"
           rules={[{ required: true, message: '请选择安全协议' }]}
         >
           <OptionButtons
