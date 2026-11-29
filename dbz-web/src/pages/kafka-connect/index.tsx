@@ -157,6 +157,7 @@ export default function KafkaConnectPage() {
       title: '名称',
       dataIndex: 'name',
       width: 160,
+      fixed: 'left',
       render: (name: string, record) => (
         <Space direction="vertical" size={0}>
           <span className="dbz-ellipsis" style={{ fontWeight: 500 }} title={orDash(name)}>
@@ -213,24 +214,9 @@ export default function KafkaConnectPage() {
       ),
     },
     {
-      title: '启用',
-      dataIndex: 'enabled',
-      width: 90,
-      render: (enabled: boolean, record) => (
-        <EnabledSwitch
-          enabled={enabled}
-          name={record.name}
-          confirmContent="禁用后这台集群不参与健康检查，名下连接器会先从集群上注销；重新启用后由下一轮检查重新部署。"
-          onToggle={async (next) => {
-            await kafkaConnectApi.modify({ id: record.id, enabled: next });
-            reload();
-          }}
-        />
-      ),
-    },
-    {
       title: '备注',
       dataIndex: 'remark',
+      width: 100,
       ellipsis: true,
       render: (remark?: string | null) => (
         <span className="dbz-ellipsis" title={orDash(remark)}>
@@ -244,6 +230,23 @@ export default function KafkaConnectPage() {
       width: 150,
       className: 'dbz-num',
       render: (ms: string) => formatMs(ms),
+    },
+    {
+      title: '启用',
+      dataIndex: 'enabled',
+      width: 100,
+      fixed: 'right',
+      render: (enabled: boolean, record) => (
+        <EnabledSwitch
+          enabled={enabled}
+          name={record.name}
+          confirmContent="禁用后这台集群不参与健康检查，名下连接器会先从集群上注销；重新启用后由下一轮检查重新部署。"
+          onToggle={async (next) => {
+            await kafkaConnectApi.modify({ id: record.id, enabled: next });
+            reload();
+          }}
+        />
+      ),
     },
     {
       title: '操作',
@@ -400,7 +403,7 @@ export default function KafkaConnectPage() {
         columns={columns}
         dataSource={data.list}
         locale={{ emptyText: loading ? '加载中…' : '暂无集群' }}
-        scroll={{ x: 1400 }}
+        scroll={{ x: 1440 }}
         pagination={{
           current: pageNum,
           pageSize,

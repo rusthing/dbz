@@ -160,6 +160,7 @@ export default function SinkConnectorPage() {
       title: '名称',
       dataIndex: 'name',
       width: 150,
+      fixed: 'left',
       render: (name: string, record) => (
         <Space direction="vertical" size={0}>
           <span className="dbz-ellipsis" style={{ fontWeight: 500 }} title={orDash(name)}>
@@ -238,9 +239,17 @@ export default function SinkConnectorPage() {
       ),
     },
     {
+      title: '更新时间',
+      dataIndex: 'updateMs',
+      width: 150,
+      className: 'dbz-num',
+      render: (ms: string) => formatMs(ms),
+    },
+    {
       title: '启用',
       dataIndex: 'enabled',
-      width: 80,
+      width: 100,
+      fixed: 'right',
       render: (enabled: boolean, record) => (
         <EnabledSwitch
           enabled={enabled}
@@ -252,13 +261,6 @@ export default function SinkConnectorPage() {
           }}
         />
       ),
-    },
-    {
-      title: '更新时间',
-      dataIndex: 'updateMs',
-      width: 150,
-      className: 'dbz-num',
-      render: (ms: string) => formatMs(ms),
     },
     {
       title: '操作',
