@@ -1545,18 +1545,19 @@ try {
       (await page.locator('[data-edge-id^="flow:"]').count()) === 0,
   );
   check(
-    '归属线是浅色实线、带箭头，走线是三次贝塞尔',
+    '归属线是浅色虚线、无箭头，走线是三次贝塞尔',
     await page
       .locator('.dbz-graph-edge-line')
       .first()
       .evaluate((element) => {
         const stroke = element.getAttribute('stroke');
-        const marker = element.getAttribute('marker-end');
+        const dash = getComputedStyle(element).strokeDasharray;
         const d = element.getAttribute('d') ?? '';
         return (
           stroke === '#b7c2d1' &&
-          !element.getAttribute('stroke-dasharray') &&
-          marker === 'url(#dbz-arrow-edge)' &&
+          !dash.includes('none') &&
+          !element.getAttribute('marker-end') &&
+          (element.closest('svg')?.querySelector('marker') ?? null) === null &&
           d.startsWith('M') &&
           d.includes(' C')
         );
@@ -1588,9 +1589,16 @@ try {
   await page.locator('[data-inspector-toggle]').click();
   await page.waitForTimeout(400);
   check(
-    '顶栏「属性」按钮打开右侧面板，归属线带流向动画',
+    '顶栏「属性」按钮打开右侧面板，归属线靠虚线动画流动',
     (await page.locator('.dbz-graph-inspector').isVisible()) &&
-      (await page.locator('.dbz-graph-edge-flow').count()) >= 6,
+      (await page.locator('.dbz-graph-edge-line').count()) >= 6 &&
+      (await page
+        .locator('.dbz-graph-edge-line')
+        .first()
+        .evaluate((element) => {
+          const style = getComputedStyle(element);
+          return style.animationName.includes('dbz-edge-dash') && style.animationIterationCount === 'infinite';
+        })),
   );
   // 面板是画布右侧独立一列：面板左缘不得压到画布视口里（卡片不能被盖住）
   const inspectorColumn = await page.evaluate(() => {

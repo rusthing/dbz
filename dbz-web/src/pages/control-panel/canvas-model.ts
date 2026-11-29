@@ -381,13 +381,13 @@ export interface VisibleRect {
  * # 父级动态贴住屏上第一个可见的下级
  *
  * `buildSwimlaneLayout` 只给基础布局（默认次序、分组、卡片宽高）；这里在此基础上
- * 只改纵向位置：每张父级卡片的顶部 = 它下一列里第一个在当前视口可见的下级卡片
- * 顶部，那张卡片滚出视口后自动换成下一张可见的。
+ * 只改纵向位置：每张父级卡片的顶部 = 它下一列里「第一张顶边露在视口里的下级卡片」
+ * 顶部。判定看的是下级卡片的顶边——顶边已经翻到列头上面的那张不算，那张滚出去后
+ * 自动换成下一张顶边可见的。
  *
  * - 从最右一列往左推：下游不动，上游贴着下游的显示位置走，broker → connect →
  *   source → sink 整条链一起跟；
- * - 某个父级的下级全都不可见（滚过去了或还没滚到）时，退回基础布局的位置，
- *   不凭空乱跳；
+ * - 一张顶边可见的下级都没有时，贴到离视口最近的那张，卡片跟着贴边而不是跳回原位；
  * - 同列若被挤到一起，按卡片高度往下顺延，保证不重叠；
  * - x、卡片宽高一律沿用基础布局，只有纵向位置随视口变化，所以平移缩放不会
  *   改变列的左右结构，也不会影响缩略图的世界尺寸。
@@ -439,22 +439,36 @@ export function alignParentsToVisibleChild(
       const kids = kidsOf.get(node.key);
       if (kids?.length) {
         let target: number | null = null;
+        // 没有一张「顶部」可见时，退而取离视口最近的那张，卡片贴在边缘而不是跳走
+        let nearest: number | null = null;
+        let nearestGap = Number.POSITIVE_INFINITY;
         for (const kid of kids) {
           const kidPoint = display.get(kid.key);
           const kidSize = base.sizes[kid.key];
           if (!kidPoint || !kidSize) {
             continue;
           }
-          // 列头下面、视口下缘以上，且横向也没被移出视口，才算屏上可见
-          const visibleX = kidPoint.x + kidSize.w > visible.left && kidPoint.x < visible.right;
-          const visibleY = kidPoint.y + kidSize.h > visible.top && kidPoint.y < visible.bottom;
-          if (!visibleX || !visibleY) {
+          // 横向已经被移出视口，看不见就不用考虑
+          if (kidPoint.x + kidSize.w <= visible.left || kidPoint.x >= visible.right) {
             continue;
           }
-          target = target === null ? kidPoint.y : Math.min(target, kidPoint.y);
+          // 只认「顶部」露在视口里的卡片：卡片顶边在列头以下、视口下缘以上。
+          // 顶边已经翻到列头上面去的卡片不算，否则父级会跟着躲到列头背后
+          if (kidPoint.y >= visible.top && kidPoint.y < visible.bottom) {
+            target = target === null ? kidPoint.y : Math.min(target, kidPoint.y);
+            continue;
+          }
+          const gap =
+            kidPoint.y < visible.top ? visible.top - kidPoint.y : kidPoint.y - visible.bottom;
+          if (gap < nearestGap) {
+            nearestGap = gap;
+            nearest = kidPoint.y;
+          }
         }
         if (target !== null) {
           y = target;
+        } else if (nearest !== null) {
+          y = nearest;
         }
       }
 

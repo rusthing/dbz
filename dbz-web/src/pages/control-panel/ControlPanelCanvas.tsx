@@ -13,8 +13,8 @@
  * - 空白可平移、滚轮以指针为中心缩放；列头像表头钉在视口顶部，列宽可拖、
  *   双击复位并记在本地；列头的「＋」新建本列节点，子列先挑父级；
  *   右下角一个缩放坞（−/百分比/＋/适应/定位选中）+ 缩略图；
- * - 连线只作展示：父右缘中点 → 子左缘中点画三次贝塞尔，带箭头与流动光点，
- *   不能改上下游，也不能删除；
+ * - 连线只作展示：父右缘中点 → 子左缘中点画三次贝塞尔，虚线自上游向下游流动、
+ *   不加箭头，不能改上下游，也不能删除；
  * - 新增下级只走节点底部的「+」按钮，点击后由页面打开父级已固定的表单；
  * - 四类卡片同一骨架，类型图标 + 类型文字 + 主色用于识别，状态只用标签表达。
  *
@@ -43,6 +43,7 @@ import {
 } from '@ant-design/icons';
 import { Button, Dropdown, Switch, Tag, Tooltip } from 'antd';
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -128,7 +129,6 @@ interface EdgeGeometry {
   edge: CanvasEdge;
   path: string;
   color: string;
-  marker: string;
 }
 
 interface ControlPanelCanvasProps {
@@ -497,6 +497,198 @@ function NodeHead({
   );
 }
 
+interface NodeCardProps {
+  node: CanvasNode;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  selected: boolean;
+  hit: boolean;
+  activeHit: boolean;
+  busyNodeKey: string | null;
+  togglingNodeKey: string | null;
+  checkingKey: string | null;
+  restartingKey: string | null;
+  onSelectNode: (key: string | null) => void;
+  onAddChild: (node: CanvasNode) => void;
+  onNodeAction: (node: CanvasNode, action: CanvasNodeAction) => void;
+  onToggleNode: (node: CanvasNode, enabled: boolean) => void;
+  onOpenInspector: () => void;
+}
+
+/**
+ * # 卡片
+ *
+ * 单独 memo：平移缩放时多数卡片的位置没变，props 全等就直接跳过重建，
+ * 不再每帧重挂几百个 Tooltip（这是拖动卡顿的大头）。位置只从 props 传数值，
+ * 不传对象，比较才是浅比较。
+ */
+const NodeCard = memo(function NodeCard({
+  node,
+  x,
+  y,
+  w,
+  h,
+  selected,
+  hit,
+  activeHit,
+  busyNodeKey,
+  togglingNodeKey,
+  checkingKey,
+  restartingKey,
+  onSelectNode,
+  onAddChild,
+  onNodeAction,
+  onToggleNode,
+  onOpenInspector,
+}: NodeCardProps) {
+  const childKind = CHILD_KIND[node.kind];
+  return (
+    <div
+      className={`dbz-graph-node dbz-graph-node--${node.kind}${
+        nodeDisabledOf(node) ? ' is-disabled' : ''
+      }${selected ? ' is-selected' : ''}${hit ? ' is-hit' : ''}${
+        activeHit ? ' is-active-hit' : ''
+      }`}
+      data-node-key={node.key}
+      data-node-type={node.kind}
+      // 卡片是图上唯一的可选单元：键盘也要能停上去选中，不能只有鼠标
+      tabIndex={0}
+      role="group"
+      aria-label={`${NODE_KIND_LABEL[node.kind]} ${node.name}`}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onSelectNode(node.key);
+        }
+      }}
+      style={{ left: x, top: y, width: w, height: h }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) {
+          return;
+        }
+        if ((event.target as HTMLElement).closest('[data-no-drag]')) {
+          return;
+        }
+        event.stopPropagation();
+        onSelectNode(node.key);
+      }}
+      // 双击卡片 = 选中并展开属性面板（单击只选中，不自动弹面板）
+      onDoubleClick={(event) => {
+        event.stopPropagation();
+        onSelectNode(node.key);
+        onOpenInspector();
+      }}
+    >
+      <NodeHead
+        node={node}
+        togglingNodeKey={togglingNodeKey}
+        onSelect={onSelectNode}
+        onToggle={onToggleNode}
+      />
+
+      <div className="dbz-graph-node-name" title={node.name}>
+        {node.name}
+      </div>
+
+      <Tooltip title={node.sub} placement="topLeft" styles={{ root: { maxWidth: 480 } }}>
+        <div
+          className="dbz-graph-node-sub dbz-mono"
+          style={
+            node.kind === 'sink'
+              ? {
+                  whiteSpace: 'pre-line',
+                  wordBreak: 'break-all',
+                  overflow: 'visible',
+                  textOverflow: 'clip',
+                }
+              : undefined
+          }
+        >
+          {node.sub}
+        </div>
+      </Tooltip>
+
+      <div className="dbz-graph-node-status" data-no-drag>
+        <NodeStatus node={node} />
+        {(node.kind === 'source' || node.kind === 'sink') &&
+          (node.record as ManagedConnectorRecord).inconsistent && (
+            <Tooltip title="已保存的配置与 Connect 实际不一致，或远端已不存在；点开可对比并同步">
+              <Tag
+                color="warning"
+                className="dbz-graph-inconsistent-tag"
+                data-no-drag
+                onClick={() => onNodeAction(node, 'inspect-inconsistent')}
+              >
+                不一致
+              </Tag>
+            </Tooltip>
+          )}
+        {node.dead > 0 && (
+          <Tooltip title={`待处理死信 ${node.dead} 条，点击进入死信页并按该连接器筛选`}>
+            <Tag
+              color="error"
+              className="dbz-graph-dead-tag"
+              data-no-drag
+              onClick={() => onNodeAction(node, 'dead-letter')}
+            >
+              死信 {node.dead}
+            </Tag>
+          </Tooltip>
+        )}
+      </div>
+
+      <NodeActions
+        node={node}
+        busyNodeKey={busyNodeKey}
+        checkingKey={checkingKey}
+        restartingKey={restartingKey}
+        onSelect={onSelectNode}
+        onAction={onNodeAction}
+      />
+
+      {/* 有下级的节点底部给一个「+」，新增只从这里走；sink 没有下级 */}
+      {childKind && (
+        <button
+          type="button"
+          className="dbz-graph-add-child"
+          data-no-drag
+          data-add-child={childKind}
+          title={`新增${NODE_KIND_LABEL[childKind]}`}
+          aria-label={`新增${NODE_KIND_LABEL[childKind]}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onAddChild(node);
+          }}
+        >
+          <PlusOutlined />
+        </button>
+      )}
+    </div>
+  );
+});
+
+/** 两次显示位置完全一致就复用旧对象，避免给卡片层和连线层制造新引用 */
+function samePositions(
+  a: Record<string, Point>,
+  b: Record<string, Point>,
+): boolean {
+  const keys = Object.keys(b);
+  if (keys.length !== Object.keys(a).length) {
+    return false;
+  }
+  for (const key of keys) {
+    const left = a[key];
+    const right = b[key];
+    if (!left || left.x !== right.x || left.y !== right.y) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export default function ControlPanelCanvas({
   nodes,
   edges,
@@ -563,13 +755,22 @@ export default function ControlPanelCanvas({
   }, [view, viewportSize]);
 
   /**
-   * 显示位置：父级卡片贴住「下一列里第一个可见的下级」的顶部，
+   * 显示位置：父级卡片贴住「下一列里第一张顶边可见的下级」的顶部，
    * 只有纵向随视口变化，横向与卡片宽高仍来自基础布局。
+   *
+   * 平移时绝大多数帧算出来的坐标是同一个值，这里复用上一份对象，
+   * 让卡片层与连线层拿到的引用保持不变，React 直接跳过重建。
    */
-  const positions = useMemo(
-    () => alignParentsToVisibleChild(nodes, edges, layout, visibleRect),
-    [nodes, edges, layout, visibleRect],
-  );
+  const positionsRef = useRef<Record<string, Point>>(layout.positions);
+  const positions = useMemo(() => {
+    const next = alignParentsToVisibleChild(nodes, edges, layout, visibleRect);
+    const previous = positionsRef.current;
+    if (previous && samePositions(previous, next)) {
+      return previous;
+    }
+    positionsRef.current = next;
+    return next;
+  }, [nodes, edges, layout, visibleRect]);
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes]);
 
@@ -597,11 +798,43 @@ export default function ControlPanelCanvas({
         edge,
         path: `M${start.x},${start.y} C${start.x + dx},${start.y} ${end.x - dx},${end.y} ${end.x},${end.y}`,
         color: '#b7c2d1',
-        marker: 'dbz-arrow-edge',
       });
     }
     return result;
   }, [edges, nodeMap, positions, sizes]);
+
+  /**
+   * 连线层：虚线本身就带流动动画，不再额外画箭头和光点——每条归属线只留
+   * 一条可见的虚线 + 一条透明加宽的点击热区。位置没变时复用同一批元素，
+   * 平移缩放不再逐条重写 path。
+   */
+  const edgesLayer = useMemo(
+    () =>
+      geometries.map((geometry) => (
+        <g key={geometry.edge.id}>
+          <path
+            className={`dbz-graph-edge-line${
+              selectedEdgeId === geometry.edge.id ? ' is-selected' : ''
+            }`}
+            d={geometry.path}
+            stroke={geometry.color}
+          />
+          {/* 上下游归属固定，走线自动路由；点选只查看归属说明，不能删除 */}
+          <path
+            className="dbz-graph-edge-hit"
+            data-edge-id={geometry.edge.id}
+            d={geometry.path}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              onSelectEdge(geometry.edge.id);
+            }}
+          >
+            <title>归属连线：上下游关系固定，走线自动路由，不能删除</title>
+          </path>
+        </g>
+      )),
+    [geometries, selectedEdgeId, onSelectEdge],
+  );
 
   /** 搜索高亮：命中节点只高亮，不隐藏其它节点，整体拓扑始终保留 */
   const hitSet = useMemo(() => new Set(searchHits), [searchHits]);
@@ -705,28 +938,51 @@ export default function ControlPanelCanvas({
     if (!element) {
       return;
     }
-    const handleWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const rect = element.getBoundingClientRect();
-      const pointerX = event.clientX - rect.left;
-      const pointerY = event.clientY - rect.top;
+    // 一帧只提交一次：触控板一秒能发几十个 wheel 事件，逐个 setState 会把
+    // 整个画布重渲染几十次，缩放手感也碎
+    let frame = 0;
+    let pending: { x: number; y: number; up: boolean } | null = null;
+    const flush = () => {
+      frame = 0;
+      const latest = pending;
+      pending = null;
+      if (!latest) {
+        return;
+      }
       setView((previous) => {
-        const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+        const factor = latest.up ? 1.12 : 1 / 1.12;
         const nextScale = clamp(previous.scale * factor, MIN_SCALE, MAX_SCALE);
-        const worldX = (pointerX - previous.x) / previous.scale;
-        const worldY = (pointerY - previous.y) / previous.scale;
+        const worldX = (latest.x - previous.x) / previous.scale;
+        const worldY = (latest.y - previous.y) / previous.scale;
         return {
           scale: nextScale,
-          x: pointerX - worldX * nextScale,
-          y: pointerY - worldY * nextScale,
+          x: latest.x - worldX * nextScale,
+          y: latest.y - worldY * nextScale,
         };
       });
     };
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      pending = {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+        up: event.deltaY < 0,
+      };
+      if (!frame) {
+        frame = requestAnimationFrame(flush);
+      }
+    };
     element.addEventListener('wheel', handleWheel, { passive: false });
-    return () => element.removeEventListener('wheel', handleWheel);
+    return () => {
+      element.removeEventListener('wheel', handleWheel);
+      if (frame) {
+        cancelAnimationFrame(frame);
+      }
+    };
   }, []);
 
-  /** 空白处拖动画布 */
+  /** 空白处拖动画布：指针事件按帧合并，一帧最多提交一次视口 */
   const handleViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) {
       return;
@@ -745,6 +1001,12 @@ export default function ControlPanelCanvas({
     const startY = event.clientY;
     const origin = view;
     let moved = false;
+    let latest = { x: origin.x, y: origin.y };
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      setView({ x: latest.x, y: latest.y, scale: origin.scale });
+    };
     const move = (moveEvent: PointerEvent) => {
       if (
         !moved &&
@@ -753,15 +1015,21 @@ export default function ControlPanelCanvas({
         moved = true;
         setInteracting(true);
       }
-      setView({
-        ...origin,
+      latest = {
         x: origin.x + moveEvent.clientX - startX,
         y: origin.y + moveEvent.clientY - startY,
-      });
+      };
+      if (!frame) {
+        frame = requestAnimationFrame(flush);
+      }
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      if (frame) {
+        cancelAnimationFrame(frame);
+        flush();
+      }
       setInteracting(false);
     };
     window.addEventListener('pointermove', move);
@@ -969,35 +1237,7 @@ export default function ControlPanelCanvas({
               height={layout.height}
               aria-hidden
             >
-              <defs>
-                <marker id="dbz-arrow-edge" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                  <path d="M0,0 L10,5 L0,10 z" fill="#b7c2d1" />
-                </marker>
-              </defs>
-              {geometries.map((geometry) => (
-                <g key={geometry.edge.id}>
-                  <path
-                    className={`dbz-graph-edge-line${selectedEdgeId === geometry.edge.id ? ' is-selected' : ''}`}
-                    d={geometry.path}
-                    stroke={geometry.color}
-                    markerEnd={`url(#${geometry.marker})`}
-                  />
-                  {/* 流向动画：小圆点从上游流向下游；选中后加快。reduced-motion 下静止隐藏 */}
-                  <path className="dbz-graph-edge-flow" d={geometry.path} stroke={geometry.color} />
-                  {/* 上下游归属固定，走线自动路由；点选只查看归属说明，不能删除 */}
-                  <path
-                    className="dbz-graph-edge-hit"
-                    data-edge-id={geometry.edge.id}
-                    d={geometry.path}
-                    onPointerDown={(event) => {
-                      event.stopPropagation();
-                      onSelectEdge(geometry.edge.id);
-                    }}
-                  >
-                    <title>归属连线：上下游关系固定，走线自动路由，不能删除</title>
-                  </path>
-                </g>
-              ))}
+              {edgesLayer}
             </svg>
 
             {nodes.map((node) => {
@@ -1006,136 +1246,27 @@ export default function ControlPanelCanvas({
               if (!pos || !size) {
                 return null;
               }
-              const selected = selectedNodeKey === node.key;
-              const childKind = CHILD_KIND[node.kind];
               return (
-                <div
+                <NodeCard
                   key={node.key}
-                  className={`dbz-graph-node dbz-graph-node--${node.kind}${
-                    nodeDisabledOf(node) ? ' is-disabled' : ''
-                  }${selected ? ' is-selected' : ''}${
-                    hitSet.has(node.key) ? ' is-hit' : ''
-                  }${activeHitKey === node.key ? ' is-active-hit' : ''}`}
-                  data-node-key={node.key}
-                  data-node-type={node.kind}
-                  // 卡片是图上唯一的可选单元：键盘也要能停上去选中，不能只有鼠标
-                  tabIndex={0}
-                  role="group"
-                  aria-label={`${NODE_KIND_LABEL[node.kind]} ${node.name}`}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onSelectNode(node.key);
-                    }
-                  }}
-                  style={{ left: pos.x, top: pos.y, width: size.w, height: size.h }}
-                  onPointerDown={(event) => {
-                    if (event.button !== 0) {
-                      return;
-                    }
-                    if ((event.target as HTMLElement).closest('[data-no-drag]')) {
-                      return;
-                    }
-                    event.stopPropagation();
-                    onSelectNode(node.key);
-                  }}
-                  // 双击卡片 = 选中并展开属性面板（单击只选中，不自动弹面板）
-                  onDoubleClick={(event) => {
-                    event.stopPropagation();
-                    onSelectNode(node.key);
-                    onOpenInspector();
-                  }}
-                >
-                  <NodeHead
-                    node={node}
-                    togglingNodeKey={togglingNodeKey}
-                    onSelect={onSelectNode}
-                    onToggle={onToggleNode}
-                  />
-
-                  <div className="dbz-graph-node-name" title={node.name}>
-                    {node.name}
-                  </div>
-
-                  <Tooltip
-                    title={node.sub}
-                    placement="topLeft"
-                    styles={{ root: { maxWidth: 480 } }}
-                  >
-                    <div
-                      className="dbz-graph-node-sub dbz-mono"
-                      style={
-                        node.kind === 'sink'
-                          ? {
-                              whiteSpace: 'pre-line',
-                              wordBreak: 'break-all',
-                              overflow: 'visible',
-                              textOverflow: 'clip',
-                            }
-                          : undefined
-                      }
-                    >
-                      {node.sub}
-                    </div>
-                  </Tooltip>
-
-                  <div className="dbz-graph-node-status" data-no-drag>
-                    <NodeStatus node={node} />
-                    {(node.kind === 'source' || node.kind === 'sink') &&
-                      (node.record as ManagedConnectorRecord).inconsistent && (
-                        <Tooltip title="已保存的配置与 Connect 实际不一致，或远端已不存在；点开可对比并同步">
-                          <Tag
-                            color="warning"
-                            className="dbz-graph-inconsistent-tag"
-                            data-no-drag
-                            onClick={() => onNodeAction(node, 'inspect-inconsistent')}
-                          >
-                            不一致
-                          </Tag>
-                        </Tooltip>
-                      )}
-                    {node.dead > 0 && (
-                      <Tooltip title={`待处理死信 ${node.dead} 条，点击进入死信页并按该连接器筛选`}>
-                        <Tag
-                          color="error"
-                          className="dbz-graph-dead-tag"
-                          data-no-drag
-                          onClick={() => onNodeAction(node, 'dead-letter')}
-                        >
-                          死信 {node.dead}
-                        </Tag>
-                      </Tooltip>
-                    )}
-                  </div>
-
-                  <NodeActions
-                    node={node}
-                    busyNodeKey={busyNodeKey}
-                    checkingKey={checkingKey}
-                    restartingKey={restartingKey}
-                    onSelect={onSelectNode}
-                    onAction={onNodeAction}
-                  />
-
-                  {/* 有下级的节点底部给一个「+」，新增只从这里走；sink 没有下级 */}
-                  {childKind && (
-                    <button
-                      type="button"
-                      className="dbz-graph-add-child"
-                      data-no-drag
-                      data-add-child={childKind}
-                      title={`新增${NODE_KIND_LABEL[childKind]}`}
-                      aria-label={`新增${NODE_KIND_LABEL[childKind]}`}
-                      onPointerDown={(event) => event.stopPropagation()}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onAddChild(node);
-                      }}
-                    >
-                      <PlusOutlined />
-                    </button>
-                  )}
-                </div>
+                  node={node}
+                  x={pos.x}
+                  y={pos.y}
+                  w={size.w}
+                  h={size.h}
+                  selected={selectedNodeKey === node.key}
+                  hit={hitSet.has(node.key)}
+                  activeHit={activeHitKey === node.key}
+                  busyNodeKey={busyNodeKey}
+                  togglingNodeKey={togglingNodeKey}
+                  checkingKey={checkingKey}
+                  restartingKey={restartingKey}
+                  onSelectNode={onSelectNode}
+                  onAddChild={onAddChild}
+                  onNodeAction={onNodeAction}
+                  onToggleNode={onToggleNode}
+                  onOpenInspector={onOpenInspector}
+                />
               );
             })}
           </div>

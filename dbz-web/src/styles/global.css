@@ -950,17 +950,21 @@ input[type='color']:not(:disabled) {
   pointer-events: none;
 }
 
+/* 归属线：虚线自上游向下游流动，不加箭头（方向由虚线走向表达） */
 .dbz-graph-edge-line {
   fill: none;
   stroke-width: 1.8;
   pointer-events: none;
   opacity: 0.9;
+  stroke-dasharray: 7 6;
+  animation: dbz-edge-dash 1.1s linear infinite;
 }
 
 .dbz-graph-edge-line.is-selected {
   stroke-width: 3;
   opacity: 1;
   filter: drop-shadow(0 0 3px rgba(22, 119, 255, 0.5));
+  animation-duration: 0.75s;
 }
 
 .dbz-graph-edge-hit {
@@ -1314,27 +1318,10 @@ input[type='color']:not(:disabled) {
   display: block;
 }
 
-/* 归属线流向动画：小圆点从上游流向下游，选中后加快；reduced-motion 下静止隐藏。
-   点与线同色会融进线里，用 brightness 压深出对比（颜色仍随状态走） */
-.dbz-graph-edge-flow {
-  fill: none;
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 0.1 12;
-  pointer-events: none;
-  opacity: 0.9;
-  filter: brightness(0.6);
-  animation: dbz-edge-flow 1.6s linear infinite;
-}
-
-.dbz-graph-edge-line.is-selected + .dbz-graph-edge-flow {
-  opacity: 1;
-  animation-duration: 0.9s;
-}
-
-@keyframes dbz-edge-flow {
+/* 虚线滚动：负偏移让虚线段顺路径方向（上游 → 下游）走 */
+@keyframes dbz-edge-dash {
   to {
-    stroke-dashoffset: -12.1;
+    stroke-dashoffset: -13;
   }
 }
 
@@ -2002,9 +1989,8 @@ input[type='color']:not(:disabled) {
     transition: none;
   }
 
-  .dbz-graph-edge-flow {
+  .dbz-graph-edge-line {
     animation: none;
-    opacity: 0;
   }
 }
 
