@@ -6,6 +6,9 @@
  * 纵向不随平移缩放移动。列内按父级分组自动排列，位置由数据推导，不提供节点
  * 拖拽、也不持久化布局。
  *
+ * 纵向对齐是动态的：每张父级卡片都贴在「它下一列里第一个当前可见的下级卡片」
+ * 顶部，视口一挪就换贴靠对象，下级全都不可见时退回基础布局的位置。
+ *
  * 交互收敛为（与 uiam / syn 的控制面板同一套做法）：
  * - 空白可平移、滚轮以指针为中心缩放；列头像表头钉在视口顶部，列宽可拖、
  *   双击复位并记在本地；列头的「＋」新建本列节点，子列先挑父级；
@@ -58,6 +61,7 @@ import {
   NODE_KIND_COLOR,
   NODE_KIND_LABEL,
   buildSwimlaneLayout,
+  alignParentsToVisibleChild,
   clampLaneColumn,
   nodeTone,
   normalizeLaneColumns,
@@ -535,14 +539,37 @@ export default function ControlPanelCanvas({
   /** 泳道列宽：四列各自可拖，localStorage 记住 */
   const [columns, setColumns] = useState<number[]>(readLaneColumns);
   const fittedRef = useRef(false);
+  /** 已经执行过的定位（节点 key + focusToken），防止贴靠重算后反复居中 */
+  const locatedRef = useRef<string | null>(null);
 
-  /** 泳道布局：位置完全由数据推导，节点增删后自动重排；列宽变了卡片宽度跟着变 */
+  /** 泳道布局：基础位置完全由数据推导，节点增删后自动重排；列宽变了卡片宽度跟着变 */
   const layout = useMemo(
     () => buildSwimlaneLayout(nodes, edges, columns),
     [nodes, edges, columns],
   );
-  const positions = layout.positions;
   const sizes = layout.sizes;
+
+  /** 视口在世界坐标里真正露出来的矩形（顶部让出固定列头） */
+  const visibleRect = useMemo(() => {
+    if (!viewportSize.w || !viewportSize.h) {
+      return null;
+    }
+    return {
+      left: -view.x / view.scale,
+      top: (LANE_HEADER_H - view.y) / view.scale,
+      right: (viewportSize.w - view.x) / view.scale,
+      bottom: (viewportSize.h - view.y) / view.scale,
+    };
+  }, [view, viewportSize]);
+
+  /**
+   * 显示位置：父级卡片贴住「下一列里第一个可见的下级」的顶部，
+   * 只有纵向随视口变化，横向与卡片宽高仍来自基础布局。
+   */
+  const positions = useMemo(
+    () => alignParentsToVisibleChild(nodes, edges, layout, visibleRect),
+    [nodes, edges, layout, visibleRect],
+  );
 
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes]);
 
@@ -584,12 +611,18 @@ export default function ControlPanelCanvas({
     if (!activeHitKey || !viewportSize.w || !viewportSize.h) {
       return;
     }
+    // 显示位置会跟着视口变：同一次定位只做一遍，否则会自己推着自己来回挪
+    const token = `${activeHitKey}:${focusToken}`;
+    if (locatedRef.current === token) {
+      return;
+    }
     const node = nodeMap.get(activeHitKey);
     const pos = positions[activeHitKey];
     const size = sizes[activeHitKey];
     if (!node || !pos || !size) {
       return;
     }
+    locatedRef.current = token;
     setView((previous) => ({
       ...previous,
       x: viewportSize.w / 2 - (pos.x + size.w / 2) * previous.scale,

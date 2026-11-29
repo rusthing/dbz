@@ -15,6 +15,11 @@
  * 布局是泳道图：四类节点各占一列泳道，从左到右按归属链排列（Kafka 集群 →
  * Connect → 上游 → 下游），列头像表头一样固定在视口顶部；列内节点按父级分组
  * 自动排列，位置完全由数据推导，不提供拖拽、也不持久化。
+ *
+ * 纵向对齐：基础布局里每个节点与它下一列第一个下级卡片顶部平齐（父级子树从
+ * 父级卡片顶部往下排），位置只由数据推导，增删节点、改列宽后重算仍然平齐；
+ * 画布上再叠加一层动态贴靠（见 `alignParentsToVisibleChild`），父级顶部跟着
+ * 「屏上第一个可见的下级」走，平移缩放时自动换贴靠对象。
  * 连线只作展示：上游一律由下游表单（sink 表单选 source）或「+」新增时的父节点
  * 决定，图上不提供改接、也不提供删除。
  */
@@ -246,11 +251,12 @@ export function buildSwimlaneLayout(
   );
 
   // 逐列定序：broker 按树序；其余按父级在上一列里的下标稳定排序，
-  // 没有归属线的孤儿节点排在末尾，保持原有相对顺序
+  // 同一父级的子节点必然相邻，没有归属线的孤儿节点排在末尾
+  const ordered: CanvasNode[][] = [];
   const orderIndex = new Map<string, number>();
-  for (const kind of LANE_ORDER) {
-    const list = byKind.get(kind) ?? [];
-    if (kind !== 'broker') {
+  LANE_ORDER.forEach((kind, colIndex) => {
+    const list = (byKind.get(kind) ?? []).slice();
+    if (colIndex > 0) {
       list.sort((a, b) => {
         const pa = orderIndex.get(parentOf.get(a.key) ?? '') ?? Number.MAX_SAFE_INTEGER;
         const pb = orderIndex.get(parentOf.get(b.key) ?? '') ?? Number.MAX_SAFE_INTEGER;
@@ -258,6 +264,50 @@ export function buildSwimlaneLayout(
       });
     }
     list.forEach((node, index) => orderIndex.set(node.key, index));
+    ordered.push(list);
+  });
+
+  // 每个父级在本列里实际显示出来的下级：只认「父级就在上一列」的归属线，
+  // 按本列次序收集，所以列表里的第一个就是该父级平齐的那张卡片
+  const childrenOf = new Map<string, CanvasNode[]>();
+  const orphansOfColumn: CanvasNode[][] = LANE_ORDER.map(() => []);
+  for (let colIndex = 1; colIndex < LANE_ORDER.length; colIndex += 1) {
+    const parentKeys = new Set(ordered[colIndex - 1].map((node) => node.key));
+    for (const node of ordered[colIndex]) {
+      const parent = parentOf.get(node.key);
+      if (!parent || !parentKeys.has(parent)) {
+        orphansOfColumn[colIndex].push(node);
+        continue;
+      }
+      const list = childrenOf.get(parent);
+      if (list) {
+        list.push(node);
+      } else {
+        childrenOf.set(parent, [node]);
+      }
+    }
+  }
+
+  /**
+   * 纵向占位：一个节点连同它在本图上的整棵子树至少占这么高。
+   * 自右向左算，子节点块高先定好，父级再取「自身高」与「子树总高」的较大值；
+   * 父级卡片比子树更高时，多出来的空白留在本组末尾，不把下一个父级往上挤。
+   */
+  const blockH = new Map<string, number>();
+  for (let colIndex = LANE_ORDER.length - 1; colIndex >= 0; colIndex -= 1) {
+    for (const node of ordered[colIndex]) {
+      const own = NODE_SIZE[node.kind].h;
+      const kids = childrenOf.get(node.key);
+      if (!kids?.length) {
+        blockH.set(node.key, own);
+        continue;
+      }
+      let total = 0;
+      for (const kid of kids) {
+        total += (blockH.get(kid.key) ?? NODE_SIZE[kid.kind].h) + NODE_GAP_Y;
+      }
+      blockH.set(node.key, Math.max(own, total - NODE_GAP_Y));
+    }
   }
 
   // 列宽可拖：卡片撑满列宽减去左右留白，列宽变化直接反映到卡片宽度上
@@ -267,8 +317,13 @@ export function buildSwimlaneLayout(
   let maxColH = 0;
   let cursorX = WORLD_MARGIN;
 
+  const place = (node: CanvasNode, x: number, y: number, nodeW: number) => {
+    sizes[node.key] = { w: nodeW, h: NODE_SIZE[node.kind].h };
+    positions[node.key] = { x, y };
+  };
+
   LANE_ORDER.forEach((kind, colIndex) => {
-    const list = byKind.get(kind) ?? [];
+    const list = ordered[colIndex];
     const colW = colWidths[colIndex];
     const nodeW = colW - LANE_PAD_X * 2;
     const x = cursorX;
@@ -276,20 +331,154 @@ export function buildSwimlaneLayout(
     cursorX += colW + LANE_GAP;
 
     let y = WORLD_MARGIN + LANE_PAD_Y;
-    for (const node of list) {
-      sizes[node.key] = { w: nodeW, h: NODE_SIZE[node.kind].h };
-      positions[node.key] = { x, y };
-      y += NODE_SIZE[node.kind].h + NODE_GAP_Y;
+    if (colIndex === 0) {
+      for (const node of list) {
+        place(node, x, y, nodeW);
+        y += (blockH.get(node.key) ?? NODE_SIZE[node.kind].h) + NODE_GAP_Y;
+      }
+    } else {
+      // 按上一列的父级逐个落子：子树从父级卡片顶部往下排，
+      // 第一个下级与父级顶部平齐，其余同级依次往下
+      for (const parent of ordered[colIndex - 1]) {
+        const kids = childrenOf.get(parent.key);
+        if (!kids?.length) {
+          continue;
+        }
+        // 上一组子树溢出时从游标接着排，避免两组卡片叠在一起
+        const startY = Math.max(y, positions[parent.key]?.y ?? y);
+        let nextY = startY;
+        for (const kid of kids) {
+          place(kid, x, nextY, nodeW);
+          nextY += (blockH.get(kid.key) ?? NODE_SIZE[kid.kind].h) + NODE_GAP_Y;
+        }
+        y =
+          Math.max(nextY - NODE_GAP_Y, startY + (blockH.get(parent.key) ?? 0)) + NODE_GAP_Y;
+      }
+      // 归属线对不上的节点排在最后，按自身占位依次落位
+      for (const node of orphansOfColumn[colIndex]) {
+        place(node, x, y, nodeW);
+        y += (blockH.get(node.key) ?? NODE_SIZE[node.kind].h) + NODE_GAP_Y;
+      }
     }
-    const colH = list.length
-      ? y - NODE_GAP_Y + LANE_PAD_Y
-      : WORLD_MARGIN + EMPTY_LANE_H;
+    const colH = list.length ? y - NODE_GAP_Y + LANE_PAD_Y : WORLD_MARGIN + EMPTY_LANE_H;
     maxColH = Math.max(maxColH, colH);
   });
 
   const width = cursorX - LANE_GAP + WORLD_MARGIN;
   const height = Math.max(maxColH, 480);
   return { positions, sizes, lanes, width, height };
+}
+
+/** 视口在世界坐标里的可见矩形：顶部让出固定列头，下面是真正露得出来的区域 */
+export interface VisibleRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * # 父级动态贴住屏上第一个可见的下级
+ *
+ * `buildSwimlaneLayout` 只给基础布局（默认次序、分组、卡片宽高）；这里在此基础上
+ * 只改纵向位置：每张父级卡片的顶部 = 它下一列里第一个在当前视口可见的下级卡片
+ * 顶部，那张卡片滚出视口后自动换成下一张可见的。
+ *
+ * - 从最右一列往左推：下游不动，上游贴着下游的显示位置走，broker → connect →
+ *   source → sink 整条链一起跟；
+ * - 某个父级的下级全都不可见（滚过去了或还没滚到）时，退回基础布局的位置，
+ *   不凭空乱跳；
+ * - 同列若被挤到一起，按卡片高度往下顺延，保证不重叠；
+ * - x、卡片宽高一律沿用基础布局，只有纵向位置随视口变化，所以平移缩放不会
+ *   改变列的左右结构，也不会影响缩略图的世界尺寸。
+ */
+export function alignParentsToVisibleChild(
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+  base: SwimlaneLayout,
+  visible: VisibleRect | null,
+): Record<string, LanePoint> {
+  if (!visible) {
+    return base.positions;
+  }
+
+  const nodeMap = new Map(nodes.map((node) => [node.key, node]));
+  const kidsOf = new Map<string, CanvasNode[]>();
+  for (const edge of edges) {
+    const kid = nodeMap.get(edge.to);
+    if (!kid || !nodeMap.has(edge.from)) {
+      continue;
+    }
+    const list = kidsOf.get(edge.from);
+    if (list) {
+      list.push(kid);
+    } else {
+      kidsOf.set(edge.from, [kid]);
+    }
+  }
+
+  // 列内按基础布局的先后排，与分组次序一致，贴靠后仍保持上下相对关系
+  const columns: CanvasNode[][] = LANE_ORDER.map(() => []);
+  for (const node of nodes) {
+    const point = base.positions[node.key];
+    if (point) {
+      columns[LANE_ORDER.indexOf(node.kind)].push(node);
+    }
+  }
+  for (const list of columns) {
+    list.sort((a, b) => base.positions[a.key].y - base.positions[b.key].y);
+  }
+
+  const display = new Map<string, LanePoint>();
+  for (let colIndex = LANE_ORDER.length - 1; colIndex >= 0; colIndex -= 1) {
+    let previous: CanvasNode | null = null;
+    for (const node of columns[colIndex]) {
+      const basePoint = base.positions[node.key];
+      let y = basePoint.y;
+
+      const kids = kidsOf.get(node.key);
+      if (kids?.length) {
+        let target: number | null = null;
+        for (const kid of kids) {
+          const kidPoint = display.get(kid.key);
+          const kidSize = base.sizes[kid.key];
+          if (!kidPoint || !kidSize) {
+            continue;
+          }
+          // 列头下面、视口下缘以上，且横向也没被移出视口，才算屏上可见
+          const visibleX = kidPoint.x + kidSize.w > visible.left && kidPoint.x < visible.right;
+          const visibleY = kidPoint.y + kidSize.h > visible.top && kidPoint.y < visible.bottom;
+          if (!visibleX || !visibleY) {
+            continue;
+          }
+          target = target === null ? kidPoint.y : Math.min(target, kidPoint.y);
+        }
+        if (target !== null) {
+          y = target;
+        }
+      }
+
+      if (previous) {
+        const floor =
+          display.get(previous.key)!.y + base.sizes[previous.key].h + NODE_GAP_Y;
+        if (y < floor) {
+          y = floor;
+        }
+      }
+
+      display.set(node.key, { x: basePoint.x, y });
+      previous = node;
+    }
+  }
+
+  const result: Record<string, LanePoint> = {};
+  for (const node of nodes) {
+    const point = display.get(node.key) ?? base.positions[node.key];
+    if (point) {
+      result[node.key] = point;
+    }
+  }
+  return result;
 }
 
 /** 节点颜色：优先实时状态，其次库内状态 */
