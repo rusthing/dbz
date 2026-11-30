@@ -11,13 +11,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const DBZ_CONFIG_KEY: &str = "dbz";
-/// Debezium 计划分组名称的默认值
+/// 数据改变捕获器计划分组名称的默认值
 ///
 /// 连接器健康检查是 dbz 自己的周期计划，注册时统一挂到这个分组下。
 /// 部署可用 `[dbz].group-name` 覆盖，留空时回落到这里。
-pub const DBZ_JOB_GROUP_NAME: &str = "Debezium";
-/// Debezium 计划分组备注
-pub const DBZ_JOB_GROUP_REMARK: &str = "Debezium 连接器健康检查计划";
+pub const DBZ_JOB_GROUP_NAME: &str = "数据改变捕获器";
+/// 数据改变捕获器计划分组备注
+pub const DBZ_JOB_GROUP_REMARK: &str = "数据改变捕获器的连接器健康检查与死信同步计划";
 
 static DBZ_CONFIG: ArcSwapOption<DbzConfig> = ArcSwapOption::const_empty();
 
