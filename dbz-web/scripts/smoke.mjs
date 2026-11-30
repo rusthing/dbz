@@ -710,9 +710,32 @@ const loginRequests = [];
 const edgeBendStore = new Map();
 
 page.on('pageerror', (error) => pageErrors.push(String(error)));
+
+/**
+ * # 忽略与本系统无关的控制台错误
+ *
+ * 三类噪音，都会让「断言全过但退出码 1」：
+ * - Vite 的 HMR WebSocket：冒烟用 `createServer()` 起在临时端口，模块联邦的类型提示插件
+ *   仍去连 16322，连不上是环境事实，不是页面缺陷；
+ * - `dynamic-remote-type-hints-plugin` 的 Event 报错，同一来源；
+ * - antd 的 `deprecated. Please use ...`：控件升级提醒，等项目统一升级时一起处理。
+ *
+ * 只放行这三类；其它 error（例如 React 的 key 警告）仍然算失败。
+ */
+function isIgnorableConsoleError(text) {
+  return (
+    text.includes("WebSocket connection to 'ws://") ||
+    text.includes('dynamic-remote-type-hints-plugin') ||
+    (text.startsWith('Warning: [antd:') && text.includes('deprecated'))
+  );
+}
+
 page.on('console', (message) => {
   if (message.type() === 'error') {
     if (ignore401Console && message.text().includes('401')) {
+      return;
+    }
+    if (isIgnorableConsoleError(message.text())) {
       return;
     }
     consoleErrors.push(message.text());
@@ -2019,7 +2042,8 @@ try {
   check(
     'HTTP Sink：all+fail 给容错提示，report/none 不给，且提示不阻断保存',
     httpSinkHints.fail.length === 1 &&
-      httpSinkHints.fail[0].includes('errors.tolerance=all') &&
+      httpSinkHints.fail[0].includes('4xx') &&
+      httpSinkHints.fail[0].includes('死信') &&
       httpSinkHints.fail[0].includes('report') &&
       httpSinkHints.report.length === 0 &&
       httpSinkHints.absent.length === 1 &&
@@ -2028,14 +2052,14 @@ try {
     JSON.stringify(httpSinkHints),
   );
 
-  // 属性检查器随选中节点切换：库内配置、统一状态、任务与异常都在这里
+  // 属性检查器随选中节点切换：已保存的配置、统一状态、任务与异常都在这里
   await selectNode('1:401');
   await openInspector();
   const brokerInspectorText = await page.locator('.dbz-graph-inspector').innerText();
   check(
-    '选中 Kafka 集群后属性框展示库内配置与统一状态',
+    '选中 Kafka 集群后属性框展示已保存的配置与统一状态',
     brokerInspectorText.includes('订单消息集群') &&
-      brokerInspectorText.includes('库内配置') &&
+      brokerInspectorText.includes('已保存的配置') &&
       brokerInspectorText.includes('状态') &&
       brokerInspectorText.includes('最后检查时间'),
     brokerInspectorText.slice(0, 120),
@@ -2138,14 +2162,14 @@ try {
       .count()) === 1,
   );
 
-  // 标签可点击：弹窗并排展示库内 / 远端，差异行高亮；关闭后继续后续断言
+  // 标签可点击：弹窗并排展示已保存的配置 / 远端，差异行高亮；关闭后继续后续断言
   await page.locator('.dbz-graph-node[data-node-key="3:201"] .dbz-graph-inconsistent-tag').click();
   await page.waitForSelector('[data-diff-dialog]', { timeout: 5000 }).catch(() => {});
   const diffModal = page.locator('.ant-modal:has([data-diff-dialog])');
   const diffHead = await diffModal.locator('.ant-table-thead').innerText().catch(() => '');
   check(
-    '「不一致」弹窗并排展示库内与远端配置，差异项高亮',
-    diffHead.includes('库内配置') &&
+    '「不一致」弹窗并排展示已保存的配置与远端配置，差异项高亮',
+    diffHead.includes('已保存的配置') &&
       diffHead.includes('远端 Connect 实际配置') &&
       (await diffModal.locator('.dbz-diff-row-changed').count()) >= 1,
     diffHead,
@@ -2317,8 +2341,8 @@ try {
   const connectorInspector = page.locator('.dbz-graph-inspector');
   const connectorText = await connectorInspector.innerText();
   check(
-    '属性框展示连接器的库内配置、单一状态、最后检查时间与任务异常',
-    connectorText.includes('库内配置') &&
+    '属性框展示连接器的已保存的配置、单一状态、最后检查时间与任务异常',
+    connectorText.includes('已保存的配置') &&
       connectorText.includes('状态') &&
       connectorText.includes('最后检查时间') &&
       connectorText.includes('失败原因') &&
@@ -2555,10 +2579,10 @@ try {
   await openInspector();
   const edgeInspectorText = await page.locator('.dbz-graph-inspector').innerText();
   check(
-    '选中归属连线后属性框说明走线自动路由、连线不可删',
+    '选中归属连线后属性框说明走线自动排布、连线不可删',
     edgeInspectorText.includes('归属连线') &&
-      edgeInspectorText.includes('走线自动路由') &&
-      edgeInspectorText.includes('不能删除'),
+      edgeInspectorText.includes('自动排布') &&
+      edgeInspectorText.includes('不能手动改接或删除'),
     edgeInspectorText.slice(0, 160),
   );
   check(
@@ -3141,9 +3165,9 @@ try {
     JSON.stringify(resyncRequest?.body),
   );
   check(
-    '重新同步成功后提示信号已写入、后续以 Connect 日志为准',
+    '重新同步成功后提示快照请求已写入、后续以 Connect 日志为准',
     (await page
-      .locator('.ant-message:has-text("信号已写入")')
+      .locator('.ant-message:has-text("快照请求已写入源库信号表")')
       .count()) >= 1,
   );
   await waitNoVisibleModal();
@@ -3738,7 +3762,7 @@ try {
   check(
     '导出 CSV 文件名与表头完整',
     download.suggestedFilename().endsWith('.csv') &&
-      csv.includes('死信ID') &&
+      csv.includes('死信编号') &&
       csv.includes('Topic') &&
       csv.includes('Partition') &&
       csv.includes('Offset') &&
