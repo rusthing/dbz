@@ -7,12 +7,14 @@
  * 拖拽、也不持久化布局。
  *
  * 纵向对齐是动态的：每张父级卡片都贴在「它下一列里第一个当前可见的下级卡片」
- * 顶部，视口一挪就换贴靠对象，下级全都不可见时退回基础布局的位置。
+ * 顶部，平移后换贴靠对象，下级全都不可见时退回基础布局的位置。缩放（缩放坞与
+ * 触控板捏合）不重算贴靠 —— 缩放本来就会改可见范围，跟着重算会让父级整列上下跳。
  *
  * 交互收敛为（与 uiam / syn 的控制面板同一套做法）：
- * - 空白可平移、滚轮以指针为中心缩放；列头像表头钉在视口顶部，列宽可拖、
- *   双击复位并记在本地；列头的「＋」新建本列节点，子列先挑父级；
- *   右下角一个缩放坞（−/百分比/＋/适应/定位选中）+ 缩略图；
+ * - 空白可平移、滚轮上下滚视口；列头像表头钉在视口顶部，列宽可拖、双击复位并记在
+ *   本地；列头的「＋」新建本列节点，子列先挑父级；
+ *   右下角一个缩放坞（−/百分比/＋/适应/定位选中）+ 缩略图；缩放只走缩放坞，
+ *   触控板双指捏合仍以指针为中心缩放；
  * - 连线只作展示：父右缘中点 → 子左缘中点画三次贝塞尔，虚线自上游向下游流动、
  *   不加箭头，不能改上下游，也不能删除；
  * - 新增下级只走节点底部的「+」按钮，点击后由页面打开父级已固定的表单；
@@ -714,6 +716,10 @@ export default function ControlPanelCanvas({
 }: ControlPanelCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ViewState>({ x: 0, y: 0, scale: 1 });
+  /** 最新视口，事件回调里读它，避免拿到闭包里的旧值 */
+  const viewRef = useRef<ViewState>(view);
+  /** 贴靠基准视口：只在平移、适应、定位时更新，缩放时保持不动 */
+  const alignBasisRef = useRef<ViewState>(view);
   const [viewportSize, setViewportSize] = useState({ w: 0, h: 0 });
   /** 平移进行中：临时隐藏缩略图，避免盖住右下角 */
   const [interacting, setInteracting] = useState(false);
@@ -734,6 +740,21 @@ export default function ControlPanelCanvas({
   /** 已经执行过的定位（节点 key + focusToken），防止贴靠重算后反复居中 */
   const locatedRef = useRef<string | null>(null);
 
+  /**
+   * # 提交视口
+   *
+   * 渲染变换只有 view 一份，贴靠基准（alignBasis）另存一份：滚轮与缩放按钮只改前者。
+   * 缩放本来就会改变可见范围，如果贴靠也跟着重算，每滚一格「第一个可见的下级」就换
+   * 一张，父级卡片整列上下跳，放大缩小看上去就成了上下滚动。
+   */
+  const commitView = (next: ViewState, options?: { align?: boolean }) => {
+    viewRef.current = next;
+    if (options?.align ?? true) {
+      alignBasisRef.current = next;
+    }
+    setView(next);
+  };
+
   /** 泳道布局：基础位置完全由数据推导，节点增删后自动重排；列宽变了卡片宽度跟着变 */
   const layout = useMemo(
     () => buildSwimlaneLayout(nodes, edges, columns),
@@ -741,17 +762,23 @@ export default function ControlPanelCanvas({
   );
   const sizes = layout.sizes;
 
-  /** 视口在世界坐标里真正露出来的矩形（顶部让出固定列头） */
+  /**
+   * 贴靠用的视口矩形：取基准视口（alignBasis），不取渲染视口。
+   * 缩放只改渲染变换，这里保持不动，父级卡片才不会随缩放上下跳；
+   * 平移/适应/定位会先更新基准，再触发这次重算。
+   */
   const visibleRect = useMemo(() => {
     if (!viewportSize.w || !viewportSize.h) {
       return null;
     }
+    const basis = alignBasisRef.current;
     return {
-      left: -view.x / view.scale,
-      top: (LANE_HEADER_H - view.y) / view.scale,
-      right: (viewportSize.w - view.x) / view.scale,
-      bottom: (viewportSize.h - view.y) / view.scale,
+      left: -basis.x / basis.scale,
+      top: (LANE_HEADER_H - basis.y) / basis.scale,
+      right: (viewportSize.w - basis.x) / basis.scale,
+      bottom: (viewportSize.h - basis.y) / basis.scale,
     };
+    // view 进依赖只为在每次平移提交后重算，实际取值来自基准视口
   }, [view, viewportSize]);
 
   /**
@@ -856,14 +883,15 @@ export default function ControlPanelCanvas({
       return;
     }
     locatedRef.current = token;
-    setView((previous) => ({
+    const previous = viewRef.current;
+    commitView({
       ...previous,
       x: viewportSize.w / 2 - (pos.x + size.w / 2) * previous.scale,
       y:
         LANE_HEADER_H +
         (viewportSize.h - LANE_HEADER_H) / 2 -
         (pos.y + size.h / 2) * previous.scale,
-    }));
+    });
     // focusToken 让同一个命中在反复点「下一个」时也能重新居中
   }, [activeHitKey, focusToken, nodeMap, positions, sizes, viewportSize]);
 
@@ -898,7 +926,7 @@ export default function ControlPanelCanvas({
         MIN_SCALE,
         1.1,
       );
-      setView({
+      commitView({
         scale,
         x: pad + (availableWidth - layout.width * scale) / 2,
         y: LANE_HEADER_H + pad,
@@ -932,16 +960,27 @@ export default function ControlPanelCanvas({
     }
   }, [inspectorOpen, fitView]);
 
-  /** 滚轮缩放：以指针为中心，缩放前后指针下的世界坐标不移动 */
+  /**
+   * # 滚轮平移
+   *
+   * 滚轮就是上下滚视口（触控板横滑同时横向平移），缩放交给右下角缩放坞。
+   * 触控板双指捏合浏览器给的是 ctrl+wheel，这一路仍按指针中心缩放，手感不变。
+   */
   useEffect(() => {
     const element = viewportRef.current;
     if (!element) {
       return;
     }
     // 一帧只提交一次：触控板一秒能发几十个 wheel 事件，逐个 setState 会把
-    // 整个画布重渲染几十次，缩放手感也碎
+    // 整个画布重渲染几十次，滚动也发涩
     let frame = 0;
-    let pending: { x: number; y: number; up: boolean } | null = null;
+    let pending: {
+      dx: number;
+      dy: number;
+      x: number;
+      y: number;
+      pinch: boolean;
+    } | null = null;
     const flush = () => {
       frame = 0;
       const latest = pending;
@@ -949,25 +988,42 @@ export default function ControlPanelCanvas({
       if (!latest) {
         return;
       }
-      setView((previous) => {
-        const factor = latest.up ? 1.12 : 1 / 1.12;
+      const previous = viewRef.current;
+      if (latest.pinch) {
+        // 捏合缩放：以指针为中心，缩放前后指针下的世界坐标不移动；贴靠基准不动
+        const factor = latest.dy < 0 ? 1.12 : 1 / 1.12;
         const nextScale = clamp(previous.scale * factor, MIN_SCALE, MAX_SCALE);
         const worldX = (latest.x - previous.x) / previous.scale;
         const worldY = (latest.y - previous.y) / previous.scale;
-        return {
-          scale: nextScale,
-          x: latest.x - worldX * nextScale,
-          y: latest.y - worldY * nextScale,
-        };
+        commitView(
+          {
+            scale: nextScale,
+            x: latest.x - worldX * nextScale,
+            y: latest.y - worldY * nextScale,
+          },
+          { align: false },
+        );
+        return;
+      }
+      // 平移：滚轮向下 = 视口往下滚 = 内容上移；这也是换贴靠对象的时机
+      commitView({
+        ...previous,
+        x: previous.x - latest.dx,
+        y: previous.y - latest.dy,
       });
     };
     const handleWheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = element.getBoundingClientRect();
+      // Firefox 等按行/按页报的滚动量折算成像素，否则一格只挪 3px
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
+      // 同一帧里的事件累加，触控板才不会因为每个事件挪一点而丢掉总量
       pending = {
+        dx: (pending?.dx ?? 0) + event.deltaX * unit,
+        dy: (pending?.dy ?? 0) + event.deltaY * unit,
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
-        up: event.deltaY < 0,
+        pinch: event.ctrlKey,
       };
       if (!frame) {
         frame = requestAnimationFrame(flush);
@@ -999,13 +1055,14 @@ export default function ControlPanelCanvas({
     }
     const startX = event.clientX;
     const startY = event.clientY;
-    const origin = view;
+    const origin = viewRef.current;
     let moved = false;
     let latest = { x: origin.x, y: origin.y };
     let frame = 0;
     const flush = () => {
       frame = 0;
-      setView({ x: latest.x, y: latest.y, scale: origin.scale });
+      // 平移才换贴靠对象：基准跟着视口走，父级贴住新的首个可见下级
+      commitView({ x: latest.x, y: latest.y, scale: origin.scale });
     };
     const move = (moveEvent: PointerEvent) => {
       if (
@@ -1146,9 +1203,9 @@ export default function ControlPanelCanvas({
     writeLaneColumns(next);
   };
 
-  /** 百分比点击回到 100%，与参考实现的缩放控制一致 */
+  /** 百分比点击回到 100%，与参考实现的缩放控制一致；缩放不动贴靠基准 */
   const resetZoom = () => {
-    setView((previous) => ({ ...previous, scale: 1 }));
+    commitView({ ...viewRef.current, scale: 1 }, { align: false });
   };
 
   /** 定位当前选中节点：缩放到可读比例后把节点居中 */
@@ -1161,16 +1218,15 @@ export default function ControlPanelCanvas({
     if (!pos || !size || !viewportSize.w || !viewportSize.h) {
       return;
     }
-    setView((previous) => {
-      const scale = clamp(previous.scale, 0.7, 1.2);
-      return {
-        scale,
-        x: viewportSize.w / 2 - (pos.x + size.w / 2) * scale,
-        y:
-          LANE_HEADER_H +
-          (viewportSize.h - LANE_HEADER_H) / 2 -
-          (pos.y + size.h / 2) * scale,
-      };
+    const previous = viewRef.current;
+    const scale = clamp(previous.scale, 0.7, 1.2);
+    commitView({
+      scale,
+      x: viewportSize.w / 2 - (pos.x + size.w / 2) * scale,
+      y:
+        LANE_HEADER_H +
+        (viewportSize.h - LANE_HEADER_H) / 2 -
+        (pos.y + size.h / 2) * scale,
     });
   };
 
@@ -1367,11 +1423,12 @@ export default function ControlPanelCanvas({
                       bounds.minX + ((event.clientX - rect.left) / rect.width) * bounds.width;
                     const worldY =
                       bounds.minY + ((event.clientY - rect.top) / rect.height) * bounds.height;
-                    setView((prev) => ({
+                    const prev = viewRef.current;
+                    commitView({
                       ...prev,
                       x: viewportSize.w / 2 - worldX * prev.scale,
                       y: viewportSize.h / 2 - worldY * prev.scale,
-                    }));
+                    });
                   }}
                 >
                   {layout.lanes.map((lane) => (
@@ -1430,10 +1487,13 @@ export default function ControlPanelCanvas({
               <button
                 type="button"
                 onClick={() =>
-                  setView((prev) => ({
-                    ...prev,
-                    scale: clamp(prev.scale / 1.2, MIN_SCALE, MAX_SCALE),
-                  }))
+                  commitView(
+                    {
+                      ...viewRef.current,
+                      scale: clamp(viewRef.current.scale / 1.2, MIN_SCALE, MAX_SCALE),
+                    },
+                    { align: false },
+                  )
                 }
                 title="缩小"
               >
@@ -1450,10 +1510,13 @@ export default function ControlPanelCanvas({
               <button
                 type="button"
                 onClick={() =>
-                  setView((prev) => ({
-                    ...prev,
-                    scale: clamp(prev.scale * 1.2, MIN_SCALE, MAX_SCALE),
-                  }))
+                  commitView(
+                    {
+                      ...viewRef.current,
+                      scale: clamp(viewRef.current.scale * 1.2, MIN_SCALE, MAX_SCALE),
+                    },
+                    { align: false },
+                  )
                 }
                 title="放大"
               >
