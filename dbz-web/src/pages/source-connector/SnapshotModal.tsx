@@ -240,7 +240,7 @@ export default function SnapshotModal({
               type="warning"
               showIcon
               message="增量快照：只重读选中的表，不会重置位点"
-              description="通过这条连接器的数据库连接写入快照请求，同步不会中断。提交成功只表示请求已写入，是否开始取快照以集群日志为准。"
+              description="通过这条连接器的数据库连接写入快照请求，同步不会中断。提交成功只表示请求已写入，是否开始取快照以 Kafka Connect 日志为准。"
             />
           )}
 
