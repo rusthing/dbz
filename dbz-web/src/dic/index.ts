@@ -47,7 +47,7 @@ export const connectorRunStatusDic: DicItem<ConnectorRunStatus>[] = [
   { value: 1, label: '运行中', color: 'success' },
   { value: 2, label: '已停用', color: 'default' },
   { value: 3, label: '失败', color: 'error' },
-  { value: 4, label: '已纳管未部署', color: 'warning' },
+  { value: 4, label: '仅纳管未部署', color: 'warning' },
   { value: 5, label: '不可达', color: 'error' },
   { value: 6, label: '已停止', color: 'warning' },
 ];
