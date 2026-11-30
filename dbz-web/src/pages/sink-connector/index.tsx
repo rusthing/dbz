@@ -137,7 +137,7 @@ export default function SinkConnectorPage() {
     modal.confirm({
       title: `重启连接器「${record.name}」？`,
       content:
-        '会重启集群上运行的连接器及其任务，不修改库内配置；状态由下一轮检查回写。',
+        '会重启集群上运行的连接器及其任务，不修改已保存的配置；状态由下一轮检查回写。',
       okText: '重启',
       cancelText: '取消',
       onOk: async () => {

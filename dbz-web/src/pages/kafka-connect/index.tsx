@@ -51,7 +51,7 @@ interface FilterDraft {
 /**
  * 状态悬停详情
  *
- * 集群的「连接失败」多半是地址写错、端口不通或 REST 被挡，探测到的具体错误由服务端
+ * 集群的「连接失败」多半是地址写错、端口不通或 REST 被挡，探测到的具体错误由系统
  * 写进 `run_msg`；悬停直接给出来，省一次「去服务器上看日志」。
  */
 function statusDetailOf(record: DbzKafkaConnectVo, brokerName: string): StatusDetail {
@@ -101,7 +101,7 @@ export default function KafkaConnectPage() {
   const handleDelete = (record: DbzKafkaConnectVo) => {
     modal.confirm({
       title: `删除集群「${record.name}」？`,
-      content: '名下仍有连接器时服务端会拒绝删除，请先删除或改挂这些连接器。',
+      content: '如果还有连接器挂在这台集群上，删除会被阻止；请先删除或改挂这些连接器。',
       okText: '删除',
       okButtonProps: { danger: true },
       cancelText: '取消',
