@@ -11,8 +11,8 @@
  * 布局是泳道图：四类节点各占一列泳道（从左到右），列头像表头一样固定在视口顶部，
  * 列内按父级分组自动排列，位置由数据推导、不持久化；纵向则是动态的——每级卡片
  * 贴住「它下一列里第一个当前可见的下级」顶部，视口一挪就换贴靠对象，下级全部
- * 不可见时退回基础布局的位置。空白平移、以指针为中心缩放、
- * 右下角缩放坞与缩略图；属性面板是画布右侧独立一列（可收起、可拖宽，点卡片不再自动打开），
+ * 不可见时退回基础布局的位置。空白平移、滚轮上下滚视口，缩放走右下角缩放坞与
+ * 缩略图那一处；属性面板是画布右侧独立一列（可收起、可拖宽，点卡片不再自动打开），
  * 由顶栏「属性」按钮或画布右缘把手控制。
  * 启用/停用、重启、编辑、删除、集群检测、查看死信都放在节点卡片上；属性面板只负责
  * 展示已保存的配置、实时状态、任务与异常，不再另开详情抽屉。
@@ -42,6 +42,7 @@ import {
   Empty,
   Input,
   InputNumber,
+  Segmented,
   Spin,
   Switch,
   Table,
@@ -92,6 +93,7 @@ import { connectorRunStatusDic, kafkaConnectorStatusDic } from '../../dic';
 import { useAsync, type AsyncState } from '../../hooks/useAsync';
 import { errorMessage, formatMs, orDash, prettyJson, truncate } from '../../utils/format';
 import ControlPanelCanvas from './ControlPanelCanvas';
+import { ControlPanelTable } from './ControlPanelTable';
 import ExportConnectorsModal from '../../components/connector-ops/ExportConnectorsModal';
 import RestoreClusterModal, {
   type RestoreClusterRequest,
@@ -418,6 +420,8 @@ export default function ControlPanelPage() {
   const navigate = useNavigate();
   const state: AsyncState<ControlPanelData> = useAsync(loadControlPanel, [], EMPTY_DATA);
 
+  /** 图形 / 表格切换：两个视图共用同一份 scopeNodes 和同一套操作回调 */
+  const [view, setView] = useState<'graph' | 'table'>('graph');
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   /**
@@ -1777,6 +1781,16 @@ export default function ControlPanelPage() {
           )}
         </div>
         <div className="dbz-canvas-toolbar-right">
+          <Segmented
+            size="small"
+            value={view}
+            onChange={(value) => setView(value as 'graph' | 'table')}
+            options={[
+              { label: '图形', value: 'graph' },
+              { label: '表格', value: 'table' },
+            ]}
+            data-control-view
+          />
           <Tag color="blue" data-global-clusters>
             {state.data.brokers.length} 个 Kafka 集群
           </Tag>
@@ -1945,36 +1959,50 @@ export default function ControlPanelPage() {
                 : '--'}
             </span>
           </div>
-          <ControlPanelCanvas
-            key={resolvedBrokerId ?? 'all'}
-            nodes={scopeNodes}
-            edges={scopeEdges}
-            selectedNodeKey={selectedNodeKey}
-            selectedEdgeId={selectedEdgeId}
-            onSelectNode={(key) => {
-              setSelectedNodeKey(key);
-              setSelectedEdgeId(null);
-            }}
-            onSelectEdge={(id) => {
-              setSelectedEdgeId(id);
-              setSelectedNodeKey(null);
-            }}
-            onAddChild={handleAddChild}
-            onAddRoot={() => startCreate('broker', null)}
-            onNodeAction={handleNodeAction}
-            onToggleNode={(node, enabled) => void applyToggle(node, enabled)}
-            busyNodeKey={busyNodeKey}
-            togglingNodeKey={togglingNodeKey}
-            checkingKey={checkingKey}
-            restartingKey={restartingKey}
-            searchHits={searchHits}
-            activeHitKey={activeHitKey}
-            focusToken={searchFocusToken}
-            renderInspector={renderInspector}
-            inspectorOpen={inspectorOpen}
-            onToggleInspector={toggleInspector}
-            onOpenInspector={openInspector}
-          />
+          {view === 'graph' ? (
+            <ControlPanelCanvas
+              key={resolvedBrokerId ?? 'all'}
+              nodes={scopeNodes}
+              edges={scopeEdges}
+              selectedNodeKey={selectedNodeKey}
+              selectedEdgeId={selectedEdgeId}
+              onSelectNode={(key) => {
+                setSelectedNodeKey(key);
+                setSelectedEdgeId(null);
+              }}
+              onSelectEdge={(id) => {
+                setSelectedEdgeId(id);
+                setSelectedNodeKey(null);
+              }}
+              onAddChild={handleAddChild}
+              onAddRoot={() => startCreate('broker', null)}
+              onNodeAction={handleNodeAction}
+              onToggleNode={(node, enabled) => void applyToggle(node, enabled)}
+              busyNodeKey={busyNodeKey}
+              togglingNodeKey={togglingNodeKey}
+              checkingKey={checkingKey}
+              restartingKey={restartingKey}
+              searchHits={searchHits}
+              activeHitKey={activeHitKey}
+              focusToken={searchFocusToken}
+              renderInspector={renderInspector}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={toggleInspector}
+              onOpenInspector={openInspector}
+            />
+          ) : (
+            <ControlPanelTable
+              nodes={scopeNodes}
+              selectedNodeKey={selectedNodeKey}
+              onSelectNode={(key) => {
+                setSelectedNodeKey(key);
+                setSelectedEdgeId(null);
+              }}
+              onNodeAction={handleNodeAction}
+              onToggleNode={(node, enabled) => void applyToggle(node, enabled)}
+              togglingNodeKey={togglingNodeKey}
+            />
+          )}
         </>
       )}
 

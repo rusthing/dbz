@@ -2042,3 +2042,25 @@ html[data-embed='1'] .dbz-header {
   min-height: 0;
   overflow-y: auto;
 }
+
+/* 控制面板表格视图：与图形视图共用顶栏和摘要带 */
+.dbz-control-table {
+  padding: 12px 16px;
+  min-height: 0;
+  overflow: auto;
+}
+.dbz-control-table .dbz-table-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dbz-primary, #1677ff);
+  font: inherit;
+  cursor: pointer;
+}
+.dbz-control-table .dbz-table-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.dbz-control-table .dbz-table-row-selected > td {
+  background: color-mix(in srgb, var(--dbz-primary, #1677ff) 8%, transparent) !important;
+}
