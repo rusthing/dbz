@@ -1,0 +1,18 @@
+{"a":"dbz","t":"002","c":"dbz-control","n":"同步控制面板","p":"/control-panel","cp":null,"lt":1,"ic":"layout-dashboard","v":true,"k":false,"en":true,"rm":"拓扑、节点与连接器配置"}
+{"a":"dbz","t":"002001","c":"layout","n":"控制面板布局","p":"/control-panel","cp":"layout","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"002002","c":"ops","n":"控制面板操作","p":"/control-panel","cp":"ops","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"002003","c":"status","n":"控制面板状态","p":"/control-panel","cp":"status","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"003","c":"dbz-connector","n":"同步连接器","p":"/source-connector","cp":null,"lt":1,"ic":"plug","v":true,"k":false,"en":true,"rm":"源端、目标端与 Kafka 连接器"}
+{"a":"dbz","t":"003001","c":"source-connector","n":"源端连接器","p":"/source-connector","cp":"source-connector","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"003002","c":"sink-connector","n":"目标端连接器","p":"/sink-connector","cp":"sink-connector","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"003003","c":"kafka-connector","n":"Kafka 连接器","p":"/kafka-connector","cp":"kafka-connector","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"003004","c":"snapshot","n":"源端快照","p":"/source-connector","cp":"snapshot","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"004","c":"dbz-kafka","n":"同步 Kafka","p":"/kafka-broker","cp":null,"lt":1,"ic":"server","v":true,"k":false,"en":true,"rm":"Broker 与 Connect 集群"}
+{"a":"dbz","t":"004001","c":"broker","n":"Kafka Broker","p":"/kafka-broker","cp":"broker","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"004002","c":"broker-check","n":"Kafka Broker 检测","p":"/kafka-broker","cp":"broker-check","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"004003","c":"connect","n":"Kafka Connect","p":"/kafka-connect","cp":"connect","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"004004","c":"connect-detect","n":"Kafka Connect 探测","p":"/kafka-connect","cp":"connect-detect","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"004005","c":"connect-health","n":"Kafka Connect 健康","p":"/kafka-connect","cp":"connect-health","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"005","c":"dbz-ops","n":"同步运维","p":"/dead-letter","cp":null,"lt":1,"ic":"wrench","v":true,"k":false,"en":true,"rm":"死信处理与备份恢复"}
+{"a":"dbz","t":"005001","c":"dead-letter","n":"同步死信","p":"/dead-letter","cp":"dead-letter","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
+{"a":"dbz","t":"005002","c":"backup","n":"同步备份","p":"/control-panel","cp":"backup","lt":1,"ic":"list","v":true,"k":false,"en":true,"rm":null}
