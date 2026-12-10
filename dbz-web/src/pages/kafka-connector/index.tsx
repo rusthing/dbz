@@ -12,17 +12,7 @@
  */
 
 import { ReloadOutlined } from '@ant-design/icons';
-import {
-  Alert,
-  Button,
-  Card,
-  Empty,
-  Select,
-  Table,
-  Tabs,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, Button, Card, Empty, Select, Tabs, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useSearchParams } from 'react-router-dom';
 import { kafkaConnectorApi } from '../../api/kafka-connector';
@@ -36,8 +26,11 @@ import type {
 import StatusTag, { type StatusDetail } from '../../components/StatusTag';
 import { kafkaConnectorStatusDic } from '../../dic';
 import { useAsync } from '../../hooks/useAsync';
+import { sortRows } from '../../lib/sort-rows';
 import { useClusterOptions } from '../../hooks/useOptions';
 import { EMPTY_TEXT, errorMessage, orDash } from '../../utils/format';
+import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { useMemo, useState } from 'react';
 
 /** 任务的异常状态：FAILED 与 UNASSIGNED（与后端 `is_task_abnormal` 同一套判定） */
 const ABNORMAL_TASK_STATES: KafkaConnectorStatus[] = [1, 3];
@@ -153,6 +146,10 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
     [],
   );
 
+  /** 这里是集群全量（不分页），列头排序在本地做 */
+  const [sort, setSort] = useState<SpecSort | null>(null);
+  const rows = useMemo(() => sortRows(data, sort), [data, sort]);
+
   const columns: ColumnsType<KafkaConnectorVo> = [
     {
       title: '连接器名称',
@@ -220,19 +217,19 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
         <Typography.Text type="secondary">
           共 {data.length} 个连接器（含集群上未纳管的），展开行可查看任务与异常
         </Typography.Text>
-        <span className="dbz-toolbar-spacer" />
-        <Button size="small" icon={<ReloadOutlined />} onClick={reload}>
-          刷新
-        </Button>
       </div>
-      <Table<KafkaConnectorVo>
+      <SpecTable<KafkaConnectorVo>
+        pageKey="dbz-kafka-connectors"
+        onReload={reload}
+        sort={sort}
+        onSortChange={setSort}
+        fill={false}
         rowKey="name"
-        size="middle"
         loading={loading}
         columns={columns}
-        dataSource={data}
+        dataSource={rows}
         pagination={false}
-        scroll={{ x: 'max-content' }}
+        minWidth={1180}
         locale={{ emptyText: loading ? '加载中…' : '集群上没有连接器' }}
         expandable={{
           rowExpandable: (record) => record.tasks.length > 0,
@@ -283,13 +280,15 @@ function TaskTable({ tasks }: { tasks: KafkaConnectorTaskVo[] }) {
   ];
 
   return (
-    <Table<KafkaConnectorTaskVo>
+    <SpecTable<KafkaConnectorTaskVo>
+      pageKey="dbz-kafka-connector-tasks"
+      fill={false}
+      seq={false}
+      sortable={false}
       rowKey="id"
-      size="small"
       columns={columns}
       dataSource={tasks}
       pagination={false}
-      scroll={{ x: 'max-content' }}
       locale={{ emptyText: '该连接器没有任务' }}
     />
   );
@@ -363,14 +362,17 @@ function PluginsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
           刷新
         </Button>
       </div>
-      <Table<KafkaConnectorPluginVo>
+      <SpecTable<KafkaConnectorPluginVo>
+        pageKey="dbz-kafka-connector-plugins"
+        onReload={reload}
+        fill={false}
+        seq={false}
+        sortable={false}
         rowKey="class"
-        size="middle"
         loading={loading}
         columns={columns}
         dataSource={data}
         pagination={false}
-        scroll={{ x: 'max-content' }}
         locale={{ emptyText: loading ? '加载中…' : '该集群没有已安装的插件' }}
       />
     </>

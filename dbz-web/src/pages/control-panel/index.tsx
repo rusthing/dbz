@@ -34,23 +34,7 @@ import {
   UpOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import {
-  Alert,
-  App as AntdApp,
-  Button,
-  Descriptions,
-  Empty,
-  Input,
-  InputNumber,
-  Segmented,
-  Spin,
-  Switch,
-  Table,
-  Tabs,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { Alert, App as AntdApp, Button, Descriptions, Empty, Input, InputNumber, Segmented, Spin, Switch, Tabs, Tag, Tooltip, Typography } from 'antd';
 import { Modal } from '../../lib/federated-overlay';
 import {
   useCallback,
@@ -94,6 +78,7 @@ import { useAsync, type AsyncState } from '../../hooks/useAsync';
 import { errorMessage, formatMs, orDash, prettyJson, truncate } from '../../utils/format';
 import ControlPanelCanvas from './ControlPanelCanvas';
 import { ControlPanelTable } from './ControlPanelTable';
+import { SpecTable } from '../../components/SpecTable';
 import ExportConnectorsModal from '../../components/connector-ops/ExportConnectorsModal';
 import RestoreClusterModal, {
   type RestoreClusterRequest,
@@ -1658,8 +1643,11 @@ export default function ControlPanelPage() {
               )}
 
               {node.live && node.live.tasks.length > 0 ? (
-                <Table
-                  size="small"
+                <SpecTable
+                  pageKey="dbz-node-tasks"
+                  fill={false}
+                  seq={false}
+                  sortable={false}
                   rowKey="id"
                   pagination={false}
                   dataSource={node.live.tasks}

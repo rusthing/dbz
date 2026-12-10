@@ -8,15 +8,7 @@
  * 因此预览与执行都先取全量上游/下游记录，不能只看目标 Connect 名下的那几条。
  */
 
-import {
-  Alert,
-  App as AntdApp,
-  Button,
-  Select,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, App as AntdApp, Button, Select, Tag, Typography } from 'antd';
 import { Modal } from '../../lib/federated-overlay';
 import { useEffect, useMemo, useState, type HTMLAttributes } from 'react';
 import { kafkaConnectorApi } from '../../api/kafka-connector';
@@ -40,6 +32,7 @@ import {
   type TransferConnector,
   type TransferFile,
 } from '../../pages/control-panel/connect-transfer';
+import { SpecTable } from '../SpecTable';
 
 /** 父级选好文件后交给弹窗：文件本身已读完，弹窗负责解析与预览 */
 export interface ConnectorImportRequest {
@@ -555,12 +548,15 @@ export default function ImportConnectorsModal({
                   </Button>
                 </div>
               )}
-              <Table<ImportPreviewRow>
-                size="small"
+              <SpecTable<ImportPreviewRow>
+                pageKey="dbz-import-preview"
+                fill={false}
+                seq={false}
+                sortable={false}
+                tools={["refresh"]}
                 rowKey={(item) => `${item.row.direction}:${item.row.connectorName}`}
                 pagination={false}
                 dataSource={session.rows}
-                scroll={{ y: 360 }}
                 onRow={(item) => ({
                   'data-import-row': `${item.row.direction}:${item.row.connectorName}`,
                 } as HTMLAttributes<HTMLElement>)}
@@ -634,7 +630,6 @@ export default function ImportConnectorsModal({
                           data-import-decision={`${item.row.direction}:${item.row.connectorName}`}
                         >
                           <Select<ImportDecision>
-                            size="small"
                             value={item.decision}
                             style={{ width: 200 }}
                             onChange={(value) =>

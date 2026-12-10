@@ -6,15 +6,7 @@
  * 判定一致。只写库内纳管记录，不向远端注册或删除连接器。
  */
 
-import {
-  Alert,
-  App as AntdApp,
-  Button,
-  Radio,
-  Table,
-  Tag,
-  Typography,
-} from 'antd';
+import { Alert, App as AntdApp, Button, Radio, Tag, Typography } from 'antd';
 import { Modal } from '../../lib/federated-overlay';
 import { useEffect, useState } from 'react';
 import { backupApi } from '../../api/backup';
@@ -24,6 +16,7 @@ import type {
   DbzBackupRestoreVo,
 } from '../../api/types';
 import { errorMessage } from '../../utils/format';
+import { SpecTable } from '../SpecTable';
 
 export interface RestoreClusterRequest {
   file: File;
@@ -381,13 +374,16 @@ export default function RestoreClusterModal({
             )}
           </div>
 
-          <Table<DbzBackupRestoreItemVo>
-            size="small"
+          <SpecTable<DbzBackupRestoreItemVo>
+            pageKey="dbz-restore-cluster"
+            fill={false}
+            seq={false}
+            sortable={false}
+            tools={["refresh"]}
             rowKey={(item) => `${item.level}:${item.connectorName ?? item.name}`}
             loading={session.loadingPreview}
             pagination={false}
             dataSource={view.items}
-            scroll={{ y: 360 }}
             columns={[
               {
                 title: '层级',

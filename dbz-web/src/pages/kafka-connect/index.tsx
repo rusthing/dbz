@@ -13,7 +13,7 @@ import {
   ThunderboltOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Table, Tooltip } from 'antd';
+import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -40,6 +40,7 @@ import { useBrokerOptions } from '../../hooks/useOptions';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
 import KafkaConnectForm from './KafkaConnectForm';
+import { SpecTable, type SpecSort } from '../../components/SpecTable';
 
 /** 筛选表单的草稿状态 */
 interface FilterDraft {
@@ -83,7 +84,7 @@ export default function KafkaConnectPage() {
   const importFileRef = useRef<HTMLInputElement>(null);
   const pendingImportTarget = useRef<DbzKafkaConnectVo | null>(null);
 
-  const { data, loading, error, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
+  const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
     usePagedQuery<DbzKafkaConnectVo>((params) => kafkaConnectApi.page(params));
 
   /** 把草稿翻译成 QueryDto 的查询参数；空值不传，避免变成等值条件 */
@@ -150,6 +151,14 @@ export default function KafkaConnectPage() {
       return;
     }
     setImportRequest({ target, file: selected, fileName: selected.name });
+  };
+
+  /** 列头三态排序：null 回到接口默认顺序 */
+  const [sort, setSort] = useState<SpecSort | null>(null);
+
+  const handleSort = (next: SpecSort | null) => {
+    setSort(next);
+    search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
   const columns: ColumnsType<DbzKafkaConnectVo> = [
@@ -396,14 +405,17 @@ export default function KafkaConnectPage() {
         />
       )}
 
-      <Table<DbzKafkaConnectVo>
+      <SpecTable<DbzKafkaConnectVo>
+        pageKey="dbz-kafka-connect"
+        onReload={reload}
+        sort={sort}
+        onSortChange={handleSort}
+        minWidth={1440}
         rowKey="id"
-        size="middle"
         loading={loading}
         columns={columns}
         dataSource={data.list}
         locale={{ emptyText: loading ? '加载中…' : '暂无集群' }}
-        scroll={{ x: 1440 }}
         pagination={{
           current: pageNum,
           pageSize,

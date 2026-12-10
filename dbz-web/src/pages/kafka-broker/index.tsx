@@ -15,7 +15,7 @@ import {
   ThunderboltOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Table, Tooltip } from 'antd';
+import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import { backupApi } from '../../api/backup';
@@ -38,6 +38,7 @@ import {
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatDuration, formatMs, orDash, shortId } from '../../utils/format';
 import KafkaBrokerForm from './KafkaBrokerForm';
+import { SpecTable, type SpecSort } from '../../components/SpecTable';
 
 /** 筛选表单的草稿状态 */
 interface FilterDraft {
@@ -84,7 +85,7 @@ export default function KafkaBrokerPage() {
   const [restoreRequest, setRestoreRequest] = useState<RestoreClusterRequest | null>(null);
   const restoreFileRef = useRef<HTMLInputElement>(null);
 
-  const { data, loading, error, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
+  const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
     usePagedQuery<DbzKafkaBrokerVo>((params) => kafkaBrokerApi.page(params));
 
   /** 把草稿翻译成 QueryDto 的查询参数；空值不传，避免变成等值条件 */
@@ -181,6 +182,14 @@ export default function KafkaBrokerPage() {
       return;
     }
     setRestoreRequest({ file: selected, fileName: selected.name, mode: 'restore' });
+  };
+
+  /** 列头三态排序：null 回到接口默认顺序 */
+  const [sort, setSort] = useState<SpecSort | null>(null);
+
+  const handleSort = (next: SpecSort | null) => {
+    setSort(next);
+    search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
   const columns: ColumnsType<DbzKafkaBrokerVo> = [
@@ -397,14 +406,17 @@ export default function KafkaBrokerPage() {
         />
       )}
 
-      <Table<DbzKafkaBrokerVo>
+      <SpecTable<DbzKafkaBrokerVo>
+        pageKey="dbz-kafka-broker"
+        onReload={reload}
+        sort={sort}
+        onSortChange={handleSort}
+        minWidth={1180}
         rowKey="id"
-        size="middle"
         loading={loading}
         columns={columns}
         dataSource={data.list}
         locale={{ emptyText: loading ? '加载中…' : '暂无 Kafka 集群' }}
-        scroll={{ x: 1180 }}
         pagination={{
           current: pageNum,
           pageSize,

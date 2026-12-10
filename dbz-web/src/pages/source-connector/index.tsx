@@ -12,18 +12,7 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons';
-import {
-  App as AntdApp,
-  Alert,
-  Button,
-  Card,
-  Input,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from 'antd';
 import { Drawer } from '../../lib/federated-overlay';
 import type { ColumnsType } from 'antd/es/table';
 import { useCallback, useState } from 'react';
@@ -50,6 +39,7 @@ import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, prettyJson, shortId } from '../../utils/format';
 import SnapshotModal from './SnapshotModal';
 import SourceConnectorForm from './SourceConnectorForm';
+import { SpecTable, type SpecSort } from '../../components/SpecTable';
 
 /** 筛选草稿 */
 interface FilterDraft {
@@ -76,7 +66,7 @@ export default function SourceConnectorPage() {
   // 不为空表示「重置位点」弹窗的目标记录
   const [resetTarget, setResetTarget] = useState<ResetOffsetsTarget | null>(null);
 
-  const { data, loading, error, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
+  const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
     usePagedQuery<DbzSourceConnectorVo>((params) => sourceConnectorApi.page(params));
 
   const applyFilters = useCallback(
@@ -152,6 +142,14 @@ export default function SourceConnectorPage() {
         }
       },
     });
+  };
+
+  /** 列头三态排序：null 回到接口默认顺序 */
+  const [sort, setSort] = useState<SpecSort | null>(null);
+
+  const handleSort = (next: SpecSort | null) => {
+    setSort(next);
+    search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
   const columns: ColumnsType<DbzSourceConnectorVo> = [
@@ -439,14 +437,17 @@ export default function SourceConnectorPage() {
         />
       )}
 
-      <Table<DbzSourceConnectorVo>
+      <SpecTable<DbzSourceConnectorVo>
+        pageKey="dbz-source-connector"
+        onReload={reload}
+        sort={sort}
+        onSortChange={handleSort}
+        minWidth={1420}
         rowKey="id"
-        size="middle"
         loading={loading}
         columns={columns}
         dataSource={data.list}
         locale={{ emptyText: loading ? '加载中…' : '暂无上游连接器' }}
-        scroll={{ x: 1420 }}
         pagination={{
           current: pageNum,
           pageSize,

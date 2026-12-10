@@ -8,7 +8,7 @@
  * 排序值/启用状态都从节点记录读，不额外请求接口。操作列复用图形视图的
  * `CanvasNodeAction` 枚举，避免两套操作口径漂移。
  */
-import { Button, Space, Switch, Table, Tag, Tooltip } from 'antd';
+import { Button, Space, Switch, Tag, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   NODE_KIND_COLOR,
@@ -23,6 +23,9 @@ import {
   kafkaBrokerStatusDic,
   kafkaConnectStatusDic,
 } from '../../dic';
+import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { sortRows } from '../../lib/sort-rows';
+import { useMemo, useState } from 'react';
 
 /** 状态折算：与图形视图的属性面板同一套字典，不新增口径。 */
 function statusOf(node: CanvasNode): { value: number; label: string; color: string } {
@@ -176,14 +179,21 @@ export function ControlPanelTable({
     },
   ];
 
+  /** 画布侧栏：全量节点本地排序 */
+  const [sort, setSort] = useState<SpecSort | null>(null);
+  const rows = useMemo(() => sortRows(nodes, sort), [nodes, sort]);
+
   return (
     <div className="dbz-control-table">
-      <Table<CanvasNode>
+      <SpecTable<CanvasNode>
+        pageKey="dbz-control-canvas"
+        fill={false}
+        sort={sort}
+        onSortChange={setSort}
+        minWidth={1100}
         rowKey="key"
-        size="small"
         columns={columns}
-        dataSource={nodes}
-        scroll={{ x: 1100 }}
+        dataSource={rows}
         pagination={{ pageSize: 50, showSizeChanger: false }}
         rowClassName={(node) => (node.key === selectedNodeKey ? 'dbz-table-row-selected' : '')}
         onRow={(node) => ({ onClick: () => onSelectNode(node.key) })}

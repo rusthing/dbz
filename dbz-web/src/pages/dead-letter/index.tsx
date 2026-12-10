@@ -9,25 +9,7 @@
  * 从控制面连接器卡片进来时带 `connectorType` / `connectorId`，筛选器会预先选中。
  */
 
-import {
-  Alert,
-  App as AntdApp,
-  Button,
-  Card,
-  Checkbox,
-  Col,
-  DatePicker,
-  Empty,
-  Input,
-  Popover,
-  Row,
-  Select,
-  Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { Alert, App as AntdApp, Button, Card, Checkbox, Col, DatePicker, Empty, Input, Popover, Row, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { Modal, Drawer } from '../../lib/federated-overlay';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -70,6 +52,7 @@ import {
 import { useAsync } from '../../hooks/useAsync';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
+import { SpecTable, type SpecSort } from '../../components/SpecTable';
 
 /** 待处理状态：角标与默认筛选都用它 */
 const STATUS_PENDING: DeadLetterStatus = 0;
@@ -228,7 +211,7 @@ export default function DeadLetterPage() {
     }));
   }, [], []);
 
-  const { data, loading, error, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
+  const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
     usePagedQuery<DbzDeadLetterVo>((params) => deadLetterApi.page(params));
 
   /** 名称查找：死信只有下游，id 直接对应下游连接器 */
@@ -635,6 +618,14 @@ export default function DeadLetterPage() {
     </div>
   );
 
+  /** 列头三态排序：null 回到接口默认顺序 */
+  const [sort, setSort] = useState<SpecSort | null>(null);
+
+  const handleSort = (next: SpecSort | null) => {
+    setSort(next);
+    search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
+  };
+
   const columns: ColumnsType<DbzDeadLetterVo> = [
     {
       title: '连接器',
@@ -996,9 +987,13 @@ export default function DeadLetterPage() {
         />
       )}
 
-      <Table<DbzDeadLetterVo>
+      <SpecTable<DbzDeadLetterVo>
+        pageKey="dbz-dead-letter"
+        onReload={reload}
+        sort={sort}
+        onSortChange={handleSort}
+        minWidth={1120}
         rowKey="id"
-        size="middle"
         loading={loading}
         columns={columns}
         dataSource={data.list}
@@ -1008,7 +1003,6 @@ export default function DeadLetterPage() {
           getCheckboxProps: (record) => ({ disabled: record.status === 1 || record.status === 2 }),
         }}
         locale={{ emptyText: loading ? '加载中…' : '暂无死信记录' }}
-        scroll={{ x: 1120 }}
         pagination={{
           current: pageNum,
           pageSize,

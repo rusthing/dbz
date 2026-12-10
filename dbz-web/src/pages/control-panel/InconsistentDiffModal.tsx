@@ -18,20 +18,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  App as AntdApp,
-  Button,
-  Empty,
-  Input,
-  Radio,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
-} from 'antd';
+import { Alert, App as AntdApp, Button, Empty, Input, Radio, Space, Spin, Tag, Tooltip, Typography } from 'antd';
 import { Modal } from '../../lib/federated-overlay';
 import type { ColumnsType } from 'antd/es/table';
 import { ApiError } from '../../api/client';
@@ -45,6 +32,7 @@ import type {
   Id,
 } from '../../api/types';
 import { sm3 } from '../../lib/sm3';
+import { SpecTable } from '../../components/SpecTable';
 
 type ConnectorRecord = DbzSourceConnectorVo | DbzSinkConnectorVo;
 
@@ -512,14 +500,17 @@ export default function InconsistentDiffModal({
         )}
 
         {!remoteMissing && rows.length > 0 && (
-          <Table<DbzConnectorCompareRow>
+          <SpecTable<DbzConnectorCompareRow>
+            pageKey="dbz-inconsistent-diff"
+            fill={false}
+            seq={false}
+            sortable={false}
+            tools={["refresh"]}
             style={{ marginTop: 12 }}
-            size="small"
             rowKey="key"
             columns={columns}
             dataSource={rows}
             pagination={false}
-            scroll={{ y: 380 }}
             rowClassName={(row) => (row.changed ? 'dbz-diff-row-changed' : '')}
           />
         )}

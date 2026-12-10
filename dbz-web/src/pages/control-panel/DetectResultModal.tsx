@@ -11,13 +11,14 @@
  * 最近一次结论，且与弹窗说法一致。
  */
 
-import { Alert, Badge, Descriptions, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Badge, Descriptions, Space, Tag, Typography } from 'antd';
 import { Modal } from '../../lib/federated-overlay';
 import type {
   DbzConnectorDetectItemVo,
   DbzKafkaConnectDetectVo,
   KafkaConnectorPluginVo,
 } from '../../api/types';
+import { SpecTable } from '../../components/SpecTable';
 
 /** 单项检测的结论 */
 export type DetectItemStatus = 'ok' | 'warning' | 'error';
@@ -184,9 +185,13 @@ function OutcomeBody({ outcome }: { outcome: DetectOutcome }) {
       />
 
       {outcome.items.length > 0 && (
-        <Table<DetectCheckItem>
+        <SpecTable<DetectCheckItem>
+          pageKey="dbz-detect-result"
+          fill={false}
+          seq={false}
+          sortable={false}
+          tools={["refresh"]}
           style={{ marginTop: 12 }}
-          size="small"
           rowKey="key"
           pagination={false}
           dataSource={outcome.items}
