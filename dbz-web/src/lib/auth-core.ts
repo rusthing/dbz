@@ -1,5 +1,5 @@
 /*!
- * rusthing-auth-core v1.0.0
+ * rusthing-auth-core v1.3.0
  *
  * 六端共用的无 UI 认证内核。各仓库按原样复制本文件与 `sm3.ts`，不要各自改逻辑；
  * 升级时整体替换，并同步修改上面的版本号。
@@ -37,6 +37,36 @@ export const DEV_USER_ID = "0";
 export const AUTH_BASE = String(import.meta.env.VITE_AUTH_BASE ?? "")
   .trim()
   .replace(/\/+$/, "");
+
+/**
+ * 设备标识（v1.3.0）
+ *
+ * 首次登录由服务端签发并随登录结果返回，这里持久化后每次登录原样回传。
+ * 服务端按「同一用户 + 同一设备」顶号：换浏览器、清缓存等于换设备，
+ * 旧会话不会被顶掉，靠空闲超时自己结束。
+ * 它只用于会话分组，**不是凭证**，不要拿它做任何鉴权判断。
+ */
+const DEVICE_KEY = "rusthing.auth.device";
+
+/** 读取本机设备标识；没有或存储不可用时返回空串（服务端会重新签发） */
+export function readDeviceId(): string {
+  try {
+    return localStorage.getItem(DEVICE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** 保存服务端下发的设备标识；空值不覆盖已有值 */
+function saveDeviceId(deviceId: unknown): void {
+  const value = typeof deviceId === "string" ? deviceId.trim() : "";
+  if (!value) return;
+  try {
+    localStorage.setItem(DEVICE_KEY, value);
+  } catch {
+    /* 存储被禁用时本次仍可用，下次登录退化为新设备 */
+  }
+}
 
 /** 登录会话（与系统 `POST /adm/auth/login` 返回字段一致） */
 export interface AuthSession {
@@ -240,6 +270,8 @@ interface LoginExtra {
   nickName: string;
   loginPswdDefault: boolean;
   loginLogId: string;
+  /** 服务端下发的设备标识（雪花 ID 的字符串形式） */
+  deviceId?: string;
 }
 
 /** 登录失败时按业务码给出可读文案；未知码回落到系统 msg */
@@ -271,7 +303,13 @@ export async function loginWithPassword(account: string, password: string): Prom
     response = await fetch(`${AUTH_BASE}/adm/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ account: account.trim(), loginPswd: sm3(password) }),
+      body: JSON.stringify({
+        account: account.trim(),
+        loginPswd: sm3(password),
+        // 首次为空，服务端签发后由下面的 saveDeviceId 落盘
+        deviceId: readDeviceId() || undefined,
+        clientType: "web",
+      }),
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -291,6 +329,9 @@ export async function loginWithPassword(account: string, password: string): Prom
   if (!payload || payload.result !== 1 || !payload.extra) {
     throw new AuthError(loginErrorText(payload ?? {}), payload?.code);
   }
+
+  // 首次登录服务端才发设备标识，之后回传的就是它。
+  saveDeviceId(payload.extra.deviceId);
 
   const session: AuthSession = {
     token: payload.extra.token,
