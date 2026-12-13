@@ -9,6 +9,8 @@
  *    `disabled` 只在开发环境使用，请求固定带 `X-User-Id: 0`（系统账号），不带令牌。
  * 2. 六端使用同一个 localStorage key，同一浏览器下登录态可以互相复用。
  * 3. 登录/登出/过期广播的行为集中在这里，各端只负责登录页外观与路由承接。
+ * 4. v1.2.0 起 Web 端认证走 adm 下发的 HttpOnly Cookie，本地不再存令牌；
+ *    Unity / 移动 App 不走本模块，仍用登录 JSON 里的 token 发 Bearer。
  */
 
 import { sm3 } from "./sm3";
@@ -33,10 +35,27 @@ export const SESSION_EXPIRED_EVENT = "rusthing:session-expired";
 /** 开发免登录模式下的固定系统账号 */
 export const DEV_USER_ID = "0";
 
-/** 认证接口前缀；由各端 `.env.*` 的 `VITE_AUTH_BASE` 指定 */
-export const AUTH_BASE = String(import.meta.env.VITE_AUTH_BASE ?? "")
+/**
+ * 认证接口一律带上 Cookie。
+ *
+ * 同源时浏览器默认就会带；把 `VITE_AUTH_BASE` 配成绝对地址（跨源连远端）时
+ * 必须显式 `include`，否则登录响应里的 Set-Cookie 存不下、后续请求也不带它，
+ * 表现为「登录成功但每个接口 401」。跨源场景还需要服务端允许凭据（CORS）。
+ */
+const CREDENTIALS: RequestCredentials = "include";
+
+/**
+ * adm 网关服务前缀。
+ *
+ * 兼容历史上直接写到 `/adm` 的配置（如 `/adm-rs-svr/adm`）：这里统一去掉末尾
+ * `/adm`，下面的登录 / me / 登出再补 `/adm/auth/*`，避免双写。
+ */
+const rawAuthBase = String(import.meta.env.VITE_AUTH_BASE ?? "")
   .trim()
   .replace(/\/+$/, "");
+export const AUTH_BASE = /(^|\/)adm$/.test(rawAuthBase)
+  ? rawAuthBase.slice(0, -4).replace(/\/+$/, "")
+  : rawAuthBase;
 
 /**
  * 设备标识（v1.3.0）
@@ -68,7 +87,7 @@ function saveDeviceId(deviceId: unknown): void {
   }
 }
 
-/** 登录会话（与系统 `POST /adm/auth/login` 返回字段一致） */
+/** 登录会话（与服务端 `POST /adm/auth/login` 返回字段一致） */
 export interface AuthSession {
   token: string;
   tokenType: string;
@@ -76,7 +95,11 @@ export interface AuthSession {
   userId: string;
   name: string;
   nickName?: string;
+  /** 账号头像相对路径（`/oss-rs-svr/oss/file/preview/{refid}.{ext}`）；空表示没设 */
+  accountAvatar?: string;
   loginPswdDefault: boolean;
+  /** 当前账号是否已设置审核口令 */
+  auditPswdSet: boolean;
   loginLogId: string;
 }
 
@@ -88,13 +111,16 @@ const DEV_SESSION: AuthSession = {
   userId: DEV_USER_ID,
   name: "system",
   nickName: "系统账号",
+  accountAvatar: undefined,
   loginPswdDefault: false,
+  // 开发免登录没有真实账号，固定视为已设置，避免顶部一直挂着未设置提示。
+  auditPswdSet: true,
   loginLogId: "0",
 };
 
 /** 登录失败 */
 export class AuthError extends Error {
-  /** 系统业务编码 */
+  /** 服务端业务编码 */
   readonly code?: string;
 
   constructor(message: string, code?: string) {
@@ -141,7 +167,7 @@ export function isExpired(session: AuthSession | null): boolean {
 export function readSession(): AuthSession | null {
   if (!AUTH_REQUIRED) return DEV_SESSION;
   const session = readJson<AuthSession>(SESSION_KEY);
-  if (!session?.token) return null;
+  if (!session?.userId) return null;
   if (isExpired(session)) {
     clearSession();
     notifySessionExpired();
@@ -175,19 +201,26 @@ export function handleUnauthorized(): void {
 }
 
 /**
- * 请求头：登录后带 Bearer + 当前用户；免登录模式固定 `X-User-Id: 0`。
- * 各端请求层统一从这里取，避免出现「有的接口带 token、有的不带」。
+ * 请求头：Web 端什么都不带（HttpOnly Cookie 自动附带，网关验签后注入
+ * `X-User-Id`）；仅 dev 免登录带 `X-User-Id: 0`。
+ * 前端不能自带身份头——网关会无条件剥离并重写。
  */
 export function authHeaders(): Record<string, string> {
+  // Web 端由 adm 登录写入 HttpOnly Cookie，浏览器按同源策略自动带上；
+  // 前端不再经手令牌，XSS 读不到它。Unity / 移动 App 不走本模块，直接发 Bearer。
   if (!AUTH_REQUIRED) {
     return { "X-User-Id": DEV_USER_ID };
   }
-  const session = readSession();
-  if (!session?.token) return {};
-  return {
-    Authorization: `Bearer ${session.token}`,
-    "X-User-Id": String(session.userId),
-  };
+  return {};
+}
+
+/**
+ * 非 fetch 通道的 URL 保持不变：HttpOnly Cookie 会被 <img> / <a download> /
+ * WebSocket / EventSource 自动带上，不需要再往 query 里塞令牌。
+ * 保留这个导出只是为了各端调用点不用改；跨源 URL 也原样返回，不外送任何凭据。
+ */
+export function authUrl(url: string): string {
+  return url;
 }
 
 /** 订阅会话失效（HTTP 401 或本地过期）；返回取消订阅函数 */
@@ -212,6 +245,7 @@ export async function fetchMe<T>(): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${AUTH_BASE}/adm/auth/me`, {
+      credentials: CREDENTIALS,
       method: "GET",
       headers: { Accept: "application/json", ...authHeaders() },
     });
@@ -268,13 +302,15 @@ interface LoginExtra {
   userId: number | string;
   name: string;
   nickName: string;
+  accountAvatar?: string;
   loginPswdDefault: boolean;
+  auditPswdSet: boolean;
   loginLogId: string;
   /** 服务端下发的设备标识（雪花 ID 的字符串形式） */
   deviceId?: string;
 }
 
-/** 登录失败时按业务码给出可读文案；未知码回落到系统 msg */
+/** 登录失败时按业务码给出可读文案；未知码回落到服务端 msg */
 export function loginErrorText(error: Ro<unknown>): string {
   switch (error.code) {
     case "ADM00001":
@@ -291,7 +327,7 @@ export function loginErrorText(error: Ro<unknown>): string {
 }
 
 /**
- * 账号密码登录（SM3 两段式：前端只做一次 SM3，系统再套盐）。
+ * 账号密码登录（SM3 两段式：前端只做一次 SM3，服务端再套盐）。
  * 成功后落盘会话并返回；失败抛 {@link AuthError}。
  */
 export async function loginWithPassword(account: string, password: string): Promise<AuthSession> {
@@ -301,6 +337,7 @@ export async function loginWithPassword(account: string, password: string): Prom
   let response: Response;
   try {
     response = await fetch(`${AUTH_BASE}/adm/auth/login`, {
+      credentials: CREDENTIALS,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -334,35 +371,38 @@ export async function loginWithPassword(account: string, password: string): Prom
   saveDeviceId(payload.extra.deviceId);
 
   const session: AuthSession = {
-    token: payload.extra.token,
+    // 令牌只留在 HttpOnly Cookie 里；Web 端不落 localStorage。
+    // JSON 里的 token 仍由 Unity / 移动 App 自己取用。
+    token: "",
     tokenType: payload.extra.tokenType,
     expireMs: String(payload.extra.expireMs),
     userId: String(payload.extra.userId),
     name: payload.extra.name,
     nickName: payload.extra.nickName,
+    accountAvatar: payload.extra.accountAvatar,
     loginPswdDefault: payload.extra.loginPswdDefault,
+    auditPswdSet: payload.extra.auditPswdSet,
     loginLogId: payload.extra.loginLogId,
   };
   saveSession(session);
   return session;
 }
 
-/** 登出：先通知系统作废令牌，再清本地；系统失败也保证本地已登出 */
+/** 登出：先通知服务端作废令牌，再清本地；服务端失败也保证本地已登出 */
 export async function logoutRemote(): Promise<void> {
   if (!AUTH_REQUIRED) {
     clearSession();
     return;
   }
-  const session = readJson<AuthSession>(SESSION_KEY);
   try {
-    if (session?.token) {
-      await fetch(`${AUTH_BASE}/adm/auth/logout`, {
-        method: "POST",
-        headers: { ...authHeaders(), "Content-Type": "application/json" },
-      });
-    }
+    // Cookie 通道下前端没有令牌可判，始终请求服务端清会话 / 清 Cookie。
+    await fetch(`${AUTH_BASE}/adm/auth/logout`, {
+      method: "POST",
+      credentials: CREDENTIALS,
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+    });
   } catch {
-    /* 网络或系统异常不阻塞本地登出 */
+    /* 网络或服务端异常不阻塞本地登出 */
   } finally {
     clearSession();
   }

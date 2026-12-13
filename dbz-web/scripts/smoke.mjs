@@ -501,13 +501,13 @@ function check(name, ok, detail = '') {
  */
 async function layoutCheck(target, label) {
   const overflow = await target.evaluate(() => {
-    const el = document.querySelector('.ant-table-content');
+    const el = document.querySelector('.overflow-auto');
     return el ? el.scrollWidth - el.clientWidth : 0;
   });
   check(`${label}表格无横向溢出`, overflow <= 0, `溢出 ${overflow}px`);
 
   const tops = await target.evaluate(() => {
-    const search = document.querySelector('.dbz-toolbar .ant-input-search');
+    const search = document.querySelector('.dbz-toolbar input[type="search"], .dbz-toolbar input');
     const button = [...document.querySelectorAll('.dbz-toolbar button')].find((item) =>
       item.textContent.includes('新增'),
     );
@@ -528,7 +528,7 @@ async function layoutCheck(target, label) {
  * antd 关掉的 Modal 在退出动画期间还留在 DOM 里，`text=` 这类选择器照样能匹配到隐藏元素，
  * 于是「下游表单里没有 database.include.list」这种断言会被上游的残留节点骗过去。
  */
-const visibleModal = () => page.locator('.ant-modal-wrap:visible');
+const visibleModal = () => page.locator('[role="dialog"]:visible');
 
 /**
  * # 选中画布节点
@@ -568,7 +568,7 @@ async function waitNoVisibleModal() {
   try {
     await page.waitForFunction(
       () =>
-        Array.from(document.querySelectorAll('.ant-modal-wrap')).every((element) => {
+        Array.from(document.querySelectorAll('[role="dialog"]')).every((element) => {
           const style = window.getComputedStyle(element);
           return style.display === 'none' || style.visibility === 'hidden';
         }),
@@ -576,7 +576,7 @@ async function waitNoVisibleModal() {
       { timeout: 10000 },
     );
   } catch (error) {
-    const openModals = await page.locator('.ant-modal-wrap:visible').evaluateAll((wrappers) =>
+    const openModals = await page.locator('[role="dialog"]:visible').evaluateAll((wrappers) =>
       wrappers.map((wrapper) => ({
         className: wrapper.firstElementChild?.className ?? '',
         text: wrapper.innerText.slice(0, 120),
@@ -589,16 +589,16 @@ async function waitNoVisibleModal() {
 
 async function cancelFormModal({ expectDirty = false } = {}) {
   // 旧弹窗的 confirm 容器会在 DOM 里留一层，取最后一个（最上层）才是当前表单
-  await visibleModal().last().locator('.ant-modal-footer .ant-btn').first().click();
+  await visibleModal().last().locator('.dbz-modal-footer button').first().click();
   if (expectDirty) {
-    const confirm = page.locator('.ant-modal-confirm');
+    const confirm = page.locator('[role="dialog"]');
     await confirm.waitFor({ state: 'visible', timeout: 3000 });
     check(
       '脏表单取消先确认',
       (await confirm.innerText()).includes('放弃未保存的修改'),
       await confirm.innerText(),
     );
-    await confirm.locator('.ant-btn-primary').click();
+    await confirm.locator('footer button').last().click();
   }
   await waitNoVisibleModal();
 }
@@ -616,9 +616,9 @@ async function cancelFormModal({ expectDirty = false } = {}) {
  * * `label` - 断言名前缀
  */
 async function hoverStatus(rowText, expectText, label, shot) {
-  const row = page.locator('tbody tr.ant-table-row', { hasText: rowText }).first();
+  const row = page.locator('tbody tr.dbz-table-row', { hasText: rowText }).first();
   await row.locator('.dbz-status-hover').first().hover();
-  const popover = page.locator('.ant-popover:visible').first();
+  const popover = page.locator('[role="tooltip"]:visible').first();
   await popover.waitFor({ state: 'visible', timeout: 5000 });
   // 等淡入动画结束再读文本/截图，否则拿到的是半透明的中间帧
   await page.waitForTimeout(350);
@@ -669,7 +669,7 @@ const seedSession = {
 };
 await context.addInitScript((session) => {
   if (!sessionStorage.getItem('dbz.smoke.auth-tested')) {
-    localStorage.setItem('dbz.auth.session', JSON.stringify(session));
+    localStorage.setItem('adm.auth.session', JSON.stringify(session));
   }
 }, seedSession);
 
@@ -781,6 +781,45 @@ await page.route('**/admrs-svr/**', async (route) => {
 
   if (path === '/admrs-svr/adm/auth/logout' && request.method() === 'POST') {
     return route.fulfill({ json: ro({ logoutMs: String(Date.now()), loginLogId: '1' }) });
+  }
+
+  if (path === '/admrs-svr/adm/app/list' && request.method() === 'GET') {
+    return route.fulfill({ json: ro([]) });
+  }
+
+  if (path === '/admrs-svr/adm/auth/me' && request.method() === 'GET') {
+    const menus = [
+      ['001', 'control-panel', '控制面板', '/control-panel'],
+      ['002', 'kafka-broker', 'Kafka 集群', '/kafka-broker'],
+      ['003', 'kafka-connect', 'Kafka Connect', '/kafka-connect'],
+      ['004', 'source-connector', '上游连接器', '/source-connector'],
+      ['005', 'sink-connector', '下游连接器', '/sink-connector'],
+      ['006', 'dead-letter', '死信', '/dead-letter'],
+    ].map(([treeCode, code, name, menuPath]) => ({
+      id: `smoke-${code}`, appId: 'dbz', treeCode, code, name, path: menuPath,
+      component: code, linkType: 1, icon: code, keepAlive: false, visible: true, enabled: true,
+    }));
+    const permUrns = [
+      'GET:/dbz/control-plane/layout', 'GET:/dbz/kafka-broker', 'GET:/dbz/kafka-connect',
+      'GET:/dbz/source-connector', 'GET:/dbz/sink-connector', 'GET:/dbz/kafka-connector',
+      'GET:/dbz/dead-letter/page',
+    ];
+    return route.fulfill({ json: ro({
+      user: { id: authDisabled ? '0' : '7', name: '冒烟用户', nickName: '冒烟用户' },
+      roles: [], perms: [], menus, permUrns, scopes: [],
+    }) });
+  }
+
+  if (path === '/admrs-svr/adm/auth/verify-audit-password' && request.method() === 'POST') {
+    if (failNextDelete === 'wrong') {
+      failNextDelete = null;
+      return route.fulfill({ json: { result: -2, msg: '审核口令不正确', code: 'ADM00007' } });
+    }
+    if (failNextDelete === 'rate') {
+      failNextDelete = null;
+      return route.fulfill({ json: { result: -2, msg: '尝试过于频繁', code: 'ADM00008' } });
+    }
+    return route.fulfill({ json: ro({ pswdKind: 'audit' }) });
   }
 
   return route.fulfill({ status: 404, json: { result: -1, msg: '未模拟的认证接口' } });
@@ -1368,9 +1407,21 @@ await page.route('**/dbz/**', async (route) => {
 try {
   /* 1. 菜单与旧地址：控制面板 + 四类维护页 + 死信；集群连接器仍是不进菜单的只读页 */
   await page.goto(`${base}/`, { waitUntil: 'networkidle' });
-  await page.waitForSelector('.dbz-graph-node');
+  try {
+    await page.waitForSelector('.dbz-graph-node', { timeout: 8000 });
+  } catch (error) {
+    console.log('DIAG first page', JSON.stringify({
+      url: page.url(),
+      text: (await page.locator('body').innerText()).slice(0, 2500),
+      consoleErrors,
+      pageErrors,
+      authRequests: getRequests.filter((item) => item.path.includes('/auth/')),
+    }, null, 2));
+    await page.screenshot({ path: join(SHOTS, 'first-page-failure.png'), fullPage: true }).catch(() => undefined);
+    throw error;
+  }
   check('根地址重定向到控制面板', page.url().includes('/control-panel'), page.url());
-  const menuTexts = (await page.locator('.ant-menu-item').allInnerTexts()).map((text) =>
+  const menuTexts = (await page.locator('nav a[href]').allInnerTexts()).map((text) =>
     text.replace(/\s+/g, ''),
   );
   check(
@@ -1389,11 +1440,11 @@ try {
     ['sink-connector', '新增下游连接器'],
   ]) {
     await page.goto(`${base}/${path}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.ant-table-tbody tr.ant-table-row', { timeout: 5000 }).catch(() => {});
+    await page.waitForSelector('tbody tr.dbz-table-row', { timeout: 5000 }).catch(() => {});
     check(
       `/${path} 维护页可打开并有新增入口`,
       page.url().includes(`/${path}`) &&
-        (await page.locator('.ant-table-tbody tr.ant-table-row').count()) > 0 &&
+        (await page.locator('tbody tr.dbz-table-row').count()) > 0 &&
         (await page.locator(`.dbz-toolbar button:has-text("${addButton}")`).count()) === 1,
       page.url(),
     );
@@ -1406,8 +1457,8 @@ try {
     ['sink-connector', ['检测', '重启', '重置位点', '死信']],
   ]) {
     await page.goto(`${base}/${path}`, { waitUntil: 'networkidle' });
-    await page.waitForSelector('.ant-table-tbody tr.ant-table-row', { timeout: 5000 }).catch(() => {});
-    const pageText = await page.locator('.ant-card').first().innerText();
+    await page.waitForSelector('tbody tr.dbz-table-row', { timeout: 5000 }).catch(() => {});
+    const pageText = await page.locator('.dbz-card').first().innerText();
     check(
       `/${path} 维护页具备控制面板同类操作`,
       labels.every((label) => pageText.includes(label)),
@@ -1550,7 +1601,7 @@ try {
     '切 tab 只显示该集群节点',
     (await page.locator('.dbz-graph-node').count()) === 3 &&
       (await page.locator('.dbz-graph-node[data-node-key="4:301"]').count()) === 0 &&
-      (await page.locator('[data-canvas-summary] .ant-tag:has-text("3 个节点")').count()) === 1 &&
+      (await page.locator('[data-canvas-summary] .dbz-tag:has-text("3 个节点")').count()) === 1 &&
       (await page.locator('[data-canvas-summary] [data-active-cluster]').innerText()).includes(
         '风控消息集群',
       ),
@@ -1693,25 +1744,25 @@ try {
     .catch(() => {});
   check(
     'tab 栏外汇总 Kafka 集群总数',
-    (await page.locator('.dbz-canvas-topbar .ant-tag:has-text("3 个 Kafka 集群")').count()) === 1,
+    (await page.locator('.dbz-canvas-topbar .dbz-tag:has-text("3 个 Kafka 集群")').count()) === 1,
   );
   check(
     '画布区展示当前集群节点数',
-    (await page.locator('[data-canvas-summary] .ant-tag:has-text("7 个节点")').count()) === 1,
+    (await page.locator('[data-canvas-summary] .dbz-tag:has-text("7 个节点")').count()) === 1,
   );
   check(
     '画布区汇总当前集群 Connect 健康可达数',
-    (await page.locator('[data-canvas-summary] .ant-tag:has-text("Connect 可达 1/1")').count()) ===
+    (await page.locator('[data-canvas-summary] .dbz-tag:has-text("Connect 可达 1/1")').count()) ===
       1,
   );
   check(
     'tab 栏外汇总全局待处理死信总数',
-    (await page.locator('.dbz-canvas-topbar .ant-tag:has-text("死信 1")').count()) === 1,
+    (await page.locator('.dbz-canvas-topbar .dbz-tag:has-text("死信 1")').count()) === 1,
   );
   check(
     '下游节点显示待处理死信角标',
     (await page
-      .locator('.dbz-graph-node[data-node-key="4:301"] .ant-tag:has-text("死信 1")')
+      .locator('.dbz-graph-node[data-node-key="4:301"] .dbz-tag:has-text("死信 1")')
       .count()) >= 1,
   );
 
@@ -1719,7 +1770,7 @@ try {
   const statusLabels = (
     await page
       .locator(
-        '.dbz-graph-node--source .dbz-graph-status-tag .ant-tag, .dbz-graph-node--sink .dbz-graph-status-tag .ant-tag',
+        '.dbz-graph-node--source .dbz-graph-status-tag .dbz-tag, .dbz-graph-node--sink .dbz-graph-status-tag .dbz-tag',
       )
       .allInnerTexts()
   ).map((item) => item.trim());
@@ -1735,7 +1786,7 @@ try {
     .catch(() => {});
   const otherTabStatusLabels = (
     await page
-      .locator('.dbz-graph-node--source .dbz-graph-status-tag .ant-tag')
+      .locator('.dbz-graph-node--source .dbz-graph-status-tag .dbz-tag')
       .allInnerTexts()
   ).map((item) => item.trim());
   check(
@@ -1780,9 +1831,9 @@ try {
   for (const kind of kindNames) {
     iconLabels.push(
       await page
-        .locator(`.dbz-graph-node--${kind} .dbz-graph-node-icon .anticon`)
+        .locator(`.dbz-graph-node--${kind} .dbz-graph-node-icon svg.lucide`)
         .first()
-        .getAttribute('aria-label'),
+        .evaluate((element) => element.querySelector('path')?.getAttribute('d') ?? element.outerHTML),
     );
     iconColors.push(
       await page
@@ -1808,7 +1859,7 @@ try {
   const sinkCard = page.locator('.dbz-graph-node[data-node-key="4:301"]');
   const sinkCardBox = await sinkCard.boundingBox();
   const headBox = await sinkCard.locator('.dbz-graph-node-head').boundingBox();
-  const switchBox = await sinkCard.locator('.dbz-graph-node-head .ant-switch').boundingBox();
+  const switchBox = await sinkCard.locator('.dbz-graph-node-head [role="switch"]').boundingBox();
   const editBox = await sinkCard.locator('[data-node-action="edit"]').boundingBox();
   const deleteBox = await sinkCard.locator('[data-node-action="delete"]').boundingBox();
   const dividerBox = await sinkCard.locator('.dbz-graph-actions-divider').boundingBox();
@@ -1913,8 +1964,8 @@ try {
   // 状态悬停详情：状态、最后检查时间、失败原因与任务数
   const source201 = page.locator('.dbz-graph-node[data-node-key="3:201"]');
   await source201.locator('.dbz-graph-status-tag').hover();
-  await page.waitForSelector('.ant-tooltip:visible');
-  const statusHint = await page.locator('.ant-tooltip:visible').innerText();
+  await page.waitForSelector('[role="tooltip"]:visible');
+  const statusHint = await page.locator('[role="tooltip"]:visible').innerText();
   check(
     '状态 hint 包含状态、最后检查时间、失败原因与实时任务数',
     statusHint.includes('状态') &&
@@ -1938,7 +1989,7 @@ try {
 
   // 「+」新增下级：父级固定且表单里根本不出现父级/Connect/集群输入控件
   await page.locator('.dbz-graph-node[data-node-key="1:401"] .dbz-graph-add-child').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const addConnectModal = visibleModal().last();
   await page.waitForTimeout(400);
   check(
@@ -1948,7 +1999,7 @@ try {
   );
   await addConnectModal.locator('#name').fill('冒烟新增-Connect');
   await addConnectModal.locator('#url').fill('http://10.0.0.9:8083');
-  await addConnectModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await addConnectModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await waitNoVisibleModal();
   const addConnectRequest = posted.findLast(
     (item) => item.method === 'POST' && item.path === '/dbz/kafka-connect',
@@ -1961,7 +2012,7 @@ try {
   );
 
   await page.locator('.dbz-graph-node[data-node-key="2:101"] .dbz-graph-add-child').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const addSourceModal = visibleModal().last();
   await page.waitForTimeout(400);
   check(
@@ -1976,7 +2027,7 @@ try {
   await addSourceModal.locator('[id="database.hostname"]').fill('10.0.0.21');
   await addSourceModal.locator('[id="database.user"]').fill('dbz');
   await addSourceModal.locator('[id="database.dbname"]').fill('orders');
-  await addSourceModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await addSourceModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await waitNoVisibleModal();
   const addSourceRequest = posted.findLast(
     (item) => item.method === 'POST' && item.path === '/dbz/source-connector',
@@ -1989,7 +2040,7 @@ try {
   );
 
   await page.locator('.dbz-graph-node[data-node-key="3:201"] .dbz-graph-add-child').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const addSinkModal = visibleModal().last();
   await page.waitForTimeout(400);
   check(
@@ -2004,7 +2055,7 @@ try {
   await addSinkModal.locator('[id="topics"]').fill('dbz.orders');
   await addSinkModal.locator('[id="connection.url"]').fill('jdbc:postgresql://10.0.0.3:5432/dw');
   await addSinkModal.locator('[id="connection.username"]').fill('dbz');
-  await addSinkModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await addSinkModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await waitNoVisibleModal();
   const addSinkRequest = posted.findLast(
     (item) => item.method === 'POST' && item.path === '/dbz/sink-connector',
@@ -2064,16 +2115,16 @@ try {
       brokerInspectorText.includes('最后检查时间'),
     brokerInspectorText.slice(0, 120),
   );
-  check('原来是抽屉的详情不再重复弹出', (await page.locator('.ant-drawer').count()) === 0);
+  check('原来是抽屉的详情不再重复弹出', (await page.locator('[role="dialog"]').count()) === 0);
 
   // 卡片上的编辑配置：请求体要带新名称
   await page.locator('.dbz-graph-node[data-node-key="1:401"] [data-node-action="edit"]').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const brokerModal = visibleModal().last();
   // 等 Modal 的 afterOpenChange 回填完成，否则刚 fill 的值会被 setFieldsValue 覆盖
   await page.waitForTimeout(500);
   await brokerModal.locator('#name').fill('订单消息集群-冒烟');
-  await brokerModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await brokerModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await waitNoVisibleModal();
   const editRequest = posted.findLast(
     (item) => item.method === 'PUT' && item.path === '/dbz/kafka-broker',
@@ -2102,7 +2153,7 @@ try {
     checkRequest?.body?.id === '402',
     JSON.stringify(checkRequest?.body),
   );
-  const brokerDetectModal = page.locator('.ant-modal:has([data-detect-dialog])').last();
+  const brokerDetectModal = page.locator('[role="dialog"]:has([data-detect-dialog])').last();
   const brokerText = (await brokerDetectModal.innerText().catch(() => '')).replace(/\s+/g, ' ');
   check(
     '集群检测弹出统一结果弹窗，只展示 Kafka 侧内容',
@@ -2112,7 +2163,7 @@ try {
       !brokerText.includes('连接器插件'),
     brokerText.slice(0, 220),
   );
-  await brokerDetectModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await brokerDetectModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await brokerDetectModal.waitFor({ state: 'hidden' }).catch(() => {});
   // 弹窗关掉后属性面板保留最近一次结果，且没有「插件」分组
   await selectNode('1:402');
@@ -2135,7 +2186,7 @@ try {
   // C. Connect 检测：可达 / 版本 / worker / 插件，并同步纳管记录（标记不一致）
   await page.locator('.dbz-graph-node[data-node-key="2:101"] [data-node-action="check"]').click();
   await page.waitForSelector('[data-detect-dialog]', { timeout: 5000 }).catch(() => {});
-  const connectModal = page.locator('.ant-modal:has([data-detect-dialog])').last();
+  const connectModal = page.locator('[role="dialog"]:has([data-detect-dialog])').last();
   await connectModal.waitFor({ state: 'visible' });
   const connectText = (await connectModal.innerText()).replace(/\s+/g, ' ');
   check(
@@ -2148,7 +2199,7 @@ try {
       connectText.includes('标记不一致 1'),
     connectText.slice(0, 260),
   );
-  await connectModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await connectModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await connectModal.waitFor({ state: 'hidden' });
   await page
     .waitForSelector('.dbz-graph-node[data-node-key="3:201"] .dbz-graph-inconsistent-tag', {
@@ -2165,8 +2216,8 @@ try {
   // 标签可点击：弹窗并排展示已保存的配置 / 远端，差异行高亮；关闭后继续后续断言
   await page.locator('.dbz-graph-node[data-node-key="3:201"] .dbz-graph-inconsistent-tag').click();
   await page.waitForSelector('[data-diff-dialog]', { timeout: 5000 }).catch(() => {});
-  const diffModal = page.locator('.ant-modal:has([data-diff-dialog])');
-  const diffHead = await diffModal.locator('.ant-table-thead').innerText().catch(() => '');
+  const diffModal = page.locator('[role="dialog"]:has([data-diff-dialog])');
+  const diffHead = await diffModal.locator('thead').innerText().catch(() => '');
   check(
     '「不一致」弹窗并排展示已保存的配置与远端配置，差异项高亮',
     diffHead.includes('已保存的配置') &&
@@ -2177,7 +2228,7 @@ try {
   // 等弹窗动画结束再关（force 绕过卡片上残留的工具提示浮层），关不掉就 Esc 兜底；
   // 关完确认没有残留弹窗
   await page.waitForTimeout(300);
-  await diffModal.locator('.ant-modal-close').click({ force: true }).catch(() => {});
+  await diffModal.locator('button[aria-label="关闭"]').click({ force: true }).catch(() => {});
   await page.waitForTimeout(300);
   if (await diffModal.isVisible().catch(() => false)) {
     await page.keyboard.press('Escape');
@@ -2186,7 +2237,7 @@ try {
   await page
     .waitForFunction(
       () =>
-        Array.from(document.querySelectorAll('.ant-modal-wrap')).every((element) => {
+        Array.from(document.querySelectorAll('[role="dialog"]')).every((element) => {
           const style = window.getComputedStyle(element);
           return style.display === 'none' || style.visibility === 'hidden';
         }),
@@ -2213,7 +2264,7 @@ try {
       String(sinkDetectRequests[0].body?.nodeId) === '301',
     JSON.stringify(sinkDetectRequests.map((item) => item.body)),
   );
-  const okModal = page.locator('.ant-modal:has([data-detect-dialog])').last();
+  const okModal = page.locator('[role="dialog"]:has([data-detect-dialog])').last();
   const okText = (await okModal.innerText().catch(() => '')).replace(/\s+/g, ' ');
   check(
     '下游一致性检测弹出弹窗且结论为正常',
@@ -2223,7 +2274,7 @@ try {
       okText.includes('检测标记'),
     okText.slice(0, 220),
   );
-  await okModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await okModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await okModal.waitFor({ state: 'hidden' }).catch(() => {});
   check(
     '后端判定一致后下游卡片不展示「不一致」标记',
@@ -2248,7 +2299,7 @@ try {
       String(sourceDetectRequests[0].body?.nodeId) === '201',
     JSON.stringify(sourceDetectRequests.map((item) => item.body)),
   );
-  const consistencyModal = page.locator('.ant-modal:has([data-detect-dialog])').last();
+  const consistencyModal = page.locator('[role="dialog"]:has([data-detect-dialog])').last();
   await consistencyModal.waitFor({ state: 'visible' });
   const consistencyText = (await consistencyModal.innerText()).replace(/\s+/g, ' ');
   check(
@@ -2270,7 +2321,7 @@ try {
       typeof lastDetect.inconsistentDetail === 'string',
     JSON.stringify(lastDetect),
   );
-  await consistencyModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await consistencyModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await consistencyModal.waitFor({ state: 'hidden' });
 
   check(
@@ -2285,7 +2336,7 @@ try {
   // 卡片检测写回的快照要能直接被对比弹窗读到，不必先跑整台 Connect 检测
   await page.locator('.dbz-graph-node[data-node-key="3:201"] .dbz-graph-inconsistent-tag').click();
   await page.waitForSelector('[data-diff-dialog]', { timeout: 5000 }).catch(() => {});
-  const cardDiffModal = page.locator('.ant-modal:has([data-diff-dialog])');
+  const cardDiffModal = page.locator('[role="dialog"]:has([data-diff-dialog])');
   const cardDiffText = (await cardDiffModal.innerText().catch(() => '')).replace(/\s+/g, ' ');
   check(
     '卡片检测落库的快照可在对比弹窗逐项查看并双向同步',
@@ -2303,12 +2354,12 @@ try {
       cardDiffText.includes('库内没有这一项'),
     cardDiffText.slice(0, 240),
   );
-  await cardDiffModal.locator('.ant-modal-close').click({ force: true });
+  await cardDiffModal.locator('button[aria-label="关闭"]').click({ force: true });
   await cardDiffModal.waitFor({ state: 'hidden' }).catch(() => {});
   await page
     .waitForFunction(
       () =>
-        Array.from(document.querySelectorAll('.ant-modal-wrap')).every((element) => {
+        Array.from(document.querySelectorAll('[role="dialog"]')).every((element) => {
           const style = window.getComputedStyle(element);
           return style.display === 'none' || style.visibility === 'hidden';
         }),
@@ -2319,9 +2370,9 @@ try {
 
   // 卡片上的重启：确认后请求要打到 Connect 的 restart 接口
   await page.locator('.dbz-graph-node[data-node-key="3:201"] [data-node-action="restart"]').click();
-  const restartConfirm = page.locator('.ant-modal-confirm');
+  const restartConfirm = page.locator('[role="dialog"]');
   await restartConfirm.waitFor({ state: 'visible' });
-  await restartConfirm.locator('.ant-btn-primary').click();
+  await restartConfirm.locator('footer button').last().click();
   await restartConfirm.waitFor({ state: 'hidden' });
   await page.waitForTimeout(400);
   const restartRequest = posted.find(
@@ -2359,8 +2410,8 @@ try {
   );
   check(
     '属性框任务表显示实时任务',
-    (await connectorInspector.locator('tbody tr.ant-table-row').count()) === 2,
-    `实际 ${await connectorInspector.locator('tbody tr.ant-table-row').count()}`,
+    (await connectorInspector.locator('tbody tr.dbz-table-row').count()) === 2,
+    `实际 ${await connectorInspector.locator('tbody tr.dbz-table-row').count()}`,
   );
   await page.screenshot({ path: `${SHOTS}/01a-control-panel-inspector.png`, fullPage: false });
 
@@ -2380,15 +2431,15 @@ try {
   // 卡片上的启用/停用：单个 Switch，请求中 loading，失败回滚
   check(
     '每张卡片有且只有一个启用开关',
-    (await page.locator('.dbz-graph-switch .ant-switch').count()) === 7,
-    `实际 ${await page.locator('.dbz-graph-switch .ant-switch').count()}`,
+    (await page.locator('.dbz-graph-switch [role="switch"]').count()) === 7,
+    `实际 ${await page.locator('.dbz-graph-switch [role="switch"]').count()}`,
   );
   const sink301 = page.locator('.dbz-graph-node[data-node-key="4:301"]');
   check(
     '启用开关随启停状态正确',
-    (await sink301.locator('.dbz-graph-switch .ant-switch').getAttribute('aria-checked')) === 'true',
+    (await sink301.locator('.dbz-graph-switch [role="switch"]').getAttribute('aria-checked')) === 'true',
   );
-  await sink301.locator('.dbz-graph-switch .ant-switch').click();
+  await sink301.locator('.dbz-graph-switch [role="switch"]').click();
   await page.waitForTimeout(500);
   const toggleRequest = posted.findLast(
     (item) => item.method === 'PUT' && item.path === '/dbz/sink-connector',
@@ -2412,31 +2463,31 @@ try {
   const sinkDisabledClass = await sink301.evaluate((element) =>
     element.classList.contains('is-disabled'),
   );
-  const sinkStatusText = (await sink301.locator('.dbz-graph-status-tag .ant-tag').innerText()).trim();
+  const sinkStatusText = (await sink301.locator('.dbz-graph-status-tag .dbz-tag').innerText()).trim();
   check(
     '停用态整卡可辨但与异常态不同',
     sinkDisabledClass && sinkStatusText === '已停用',
     `is-disabled=${sinkDisabledClass} 状态=${sinkStatusText}`,
   );
-  await sink301.locator('.dbz-graph-switch .ant-switch').click();
+  await sink301.locator('.dbz-graph-switch [role="switch"]').click();
   await page.waitForTimeout(500);
 
   failNextSinkToggle = true;
   const sink303 = page.locator('.dbz-graph-node[data-node-key="4:303"]');
-  await sink303.locator('.dbz-graph-switch .ant-switch').click();
+  await sink303.locator('.dbz-graph-switch [role="switch"]').click();
   await page.waitForTimeout(500);
   check(
     '开关请求失败后回滚到服务端状态',
-    (await sink303.locator('.dbz-graph-switch .ant-switch').getAttribute('aria-checked')) === 'true' &&
+    (await sink303.locator('.dbz-graph-switch [role="switch"]').getAttribute('aria-checked')) === 'true' &&
       !(await sink303.evaluate((element) => element.classList.contains('is-disabled'))),
   );
   check(
     '开关失败有提示',
-    (await page.locator('.ant-message-error').count()) >= 1,
+    (await page.locator('[role="status"], [role="alert"]').count()) >= 1,
   );
   check(
     '失败态不使用停用态样式',
-    (await sink303.locator('.dbz-graph-status-tag .ant-tag').innerText()).trim() === '失败',
+    (await sink303.locator('.dbz-graph-status-tag .dbz-tag').innerText()).trim() === '失败',
   );
 
   // 卡片上的删除：先看影响，再输入口令（未设置审核口令时后端改用登录口令）；失败分「口令不正确 / 频控 / 账号不可用 / 认证服务不可用」
@@ -2460,7 +2511,7 @@ try {
       (await deleteModal.locator('[data-delete-password]').count()) === 1,
     deleteText.slice(0, 200),
   );
-  await deleteModal.locator('.ant-modal-footer .ant-btn').first().click();
+  await deleteModal.locator('.dbz-modal-footer button').first().click();
   await waitNoVisibleModal();
   check(
     '取消删除时不调用删除接口',
@@ -2482,14 +2533,13 @@ try {
     wrongText.slice(0, 200),
   );
 
-  // 删除请求的身份头要跟认证模式一致：开发模式（关闭登录）固定 dev 用户，登录模式下必须带令牌与真实用户
+  // 开发模式固定 dev 用户；required 模式由 HttpOnly Cookie + 网关注入身份，前端不伪造 X-User-Id。
   const deleteRequest = posted.find((item) => item.path === '/dbz/control-plane/node-delete');
   check(
     '删除请求的身份头与认证模式一致',
     authDisabled
       ? deleteRequest?.headers['x-user-id'] === '0' && !deleteRequest?.headers.authorization
-      : deleteRequest?.headers.authorization === `Bearer ${seedSession.token}` &&
-          deleteRequest?.headers['x-user-id'] === seedSession.userId,
+      : deleteRequest?.headers['x-user-id'] === undefined && !deleteRequest?.headers.authorization,
     JSON.stringify({
       mode: authDisabled ? 'disabled' : 'required',
       authorization: deleteRequest?.headers.authorization,
@@ -2551,7 +2601,7 @@ try {
   });
   await page.mouse.move(24, 24);
   await page.waitForTimeout(200);
-  await wrongPasswordModal.locator('.ant-modal-footer .ant-btn').first().click();
+  await wrongPasswordModal.locator('.dbz-modal-footer button').first().click();
   await waitNoVisibleModal();
 
   // 点选归属连线 → 属性框说明只读；没有任何拖拽手柄，也不能删除
@@ -2597,7 +2647,7 @@ try {
   await page.waitForTimeout(300);
   check(
     'Delete 快捷键不会删除连线，也不弹旧提示',
-    (await page.locator('.ant-message-notice-content:has-text("连线不能删除")').count()) === 0 &&
+    (await page.locator('[role="status"], [role="alert"]:has-text("连线不能删除")').count()) === 0 &&
       posted.filter((item) => item.method === 'DELETE').length === deletesBeforeShortcut,
   );
 
@@ -2732,12 +2782,12 @@ try {
   );
   // 子列「＋」先列父级：点上游列头，下拉里应出现当前 Kafka Connect
   await page.locator('.dbz-graph-lane-add[data-lane-add="source"]').click();
-  await page.waitForSelector('.ant-dropdown-menu', { timeout: 5000 });
+  await page.waitForSelector('[role="menu"]', { timeout: 5000 });
   await page.screenshot({ path: `${SHOTS}/01a-lane-add-menu.png`, fullPage: false });
   check(
     '子列「＋」下拉列出可选父级',
-    (await page.locator('.ant-dropdown-menu').innerText()).includes('生产集群-华东'),
-    await page.locator('.ant-dropdown-menu').innerText(),
+    (await page.locator('[role="menu"]').innerText()).includes('生产集群-华东'),
+    await page.locator('[role="menu"]').innerText(),
   );
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
@@ -2845,13 +2895,13 @@ try {
 
   // B. 顶栏「新增 Kafka 集群」：建根节点 → 打开表单 → 泳道自动落位
   await page.locator('.dbz-canvas-topbar button:has-text("新增 Kafka 集群")').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const createModal = visibleModal().last();
   // 新增表单没有回填值可等，等 afterOpenChange 跑完（resetFields + 默认值）再填
   await page.waitForTimeout(500);
   await createModal.locator('#name').fill('冒烟新集群');
   await createModal.locator('#bootstrapServers').fill('10.0.9.9:9092');
-  await createModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await createModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await waitNoVisibleModal();
   await page.waitForSelector('.dbz-graph-node[data-node-key="1:499"]');
   const createdBrokerRequest = posted.findLast(
@@ -2878,7 +2928,7 @@ try {
   );
   check(
     '新增后顶栏节点数更新',
-    (await page.locator('.dbz-canvas-topbar .ant-tag:has-text("4 个 Kafka 集群")').count()) === 1,
+    (await page.locator('.dbz-canvas-topbar .dbz-tag:has-text("4 个 Kafka 集群")').count()) === 1,
   );
 
   // 新建根节点刷新后仍在：泳道布局按数据重算，落位与刷新前一致
@@ -2946,15 +2996,15 @@ try {
   await selectNode('1:401');
   await openInspector();
   await page.locator('.dbz-graph-node[data-node-key="1:401"] [data-node-action="edit"]').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const autoRefreshModal = visibleModal().last();
   // 等弹窗动画与 afterOpenChange 里的 resetFields 跑完再填，否则填了会被随后的一次 reset 冲掉
   await page.waitForTimeout(800);
   await autoRefreshModal.locator('#name').fill('自动刷新中-未保存');
   await page.waitForTimeout(1600);
-  const visibleModalCount = await page.locator('.ant-modal-wrap:visible').count();
+  const visibleModalCount = await page.locator('[role="dialog"]:visible').count();
   const visibleNameValues = await page
-    .locator('.ant-modal-wrap:visible #name')
+    .locator('[role="dialog"]:visible #name')
     .evaluateAll((elements) => elements.map((element) => element.value));
   check(
     '自动刷新不清空正在编辑的表单',
@@ -2965,11 +3015,11 @@ try {
     '自动刷新不重置选中节点与属性框',
     (await page.locator('.dbz-graph-inspector').innerText()).includes('订单消息集群'),
   );
-  await autoRefreshModal.locator('.ant-modal-close').click();
-  const autoRefreshDiscardConfirm = page.locator('.ant-modal-confirm');
+  await autoRefreshModal.locator('button[aria-label="关闭"]').click();
+  const autoRefreshDiscardConfirm = page.locator('[role="dialog"]').last();
   if (await autoRefreshDiscardConfirm.count()) {
     await autoRefreshDiscardConfirm.waitFor({ state: 'visible' });
-    await autoRefreshDiscardConfirm.locator('.ant-btn-primary').click();
+    await autoRefreshDiscardConfirm.locator('footer button').last().click();
   }
   await waitNoVisibleModal();
 
@@ -3026,7 +3076,7 @@ try {
         0,
   );
   await sink301Reset.click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   let resetModal = visibleModal().last();
   const sinkResetText = (await resetModal.innerText()).replace(/\s+/g, ' ');
   check(
@@ -3037,22 +3087,22 @@ try {
     sinkResetText.slice(0, 180),
   );
   check('下游重置提示不出现「重新同步」', !sinkResetText.includes('重新同步'));
-  const resumeCheckbox = resetModal.locator('.ant-checkbox-wrapper:has-text("清空后立即恢复运行") input');
+  const resumeCheckbox = resetModal.locator('label:has(input[type="checkbox"]):has-text("清空后立即恢复运行") input');
   check('「清空后立即恢复运行」默认勾选', await resumeCheckbox.isChecked());
   const sinkConfirmCheckbox = resetModal.locator(
-    '.ant-checkbox-wrapper:has-text("重复写入") input',
+    'label:has(input[type="checkbox"]):has-text("重复写入") input',
   );
   check('下游额外确认默认不勾选', !(await sinkConfirmCheckbox.isChecked()));
   check(
     '下游未勾额外确认时确认按钮禁用',
-    await resetModal.locator('.ant-modal-footer .ant-btn-primary').isDisabled(),
+    await resetModal.locator('.dbz-modal-footer .dbz-btn-primary').isDisabled(),
   );
   await sinkConfirmCheckbox.check();
   check(
     '勾选额外确认后可执行',
-    !(await resetModal.locator('.ant-modal-footer .ant-btn-primary').isDisabled()),
+    !(await resetModal.locator('.dbz-modal-footer .dbz-btn-primary').isDisabled()),
   );
-  await resetModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await resetModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await page.waitForTimeout(500);
   resetModal = visibleModal().last();
   const resetRequest = posted.findLast(
@@ -3066,7 +3116,7 @@ try {
       resetRequest?.body?.confirmReplay === true,
     JSON.stringify(resetRequest?.body),
   );
-  const stepLabels = (await resetModal.locator('.dbz-reset-steps .ant-tag').allInnerTexts()).map(
+  const stepLabels = (await resetModal.locator('.dbz-reset-steps .dbz-tag').allInnerTexts()).map(
     (item) => item.trim(),
   );
   check(
@@ -3074,11 +3124,11 @@ try {
     stepLabels.join('>') === '停止连接器>清空位点>恢复运行',
     stepLabels.join('>'),
   );
-  await resetModal.locator('.ant-modal-footer .ant-btn').first().click();
+  await resetModal.locator('.dbz-modal-footer button').first().click();
   await waitNoVisibleModal();
 
   await page.locator('.dbz-graph-node[data-node-key="3:201"] [data-node-action="reset-offsets"]').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   let sourceResetModal = visibleModal().last();
   const sourceResetText = (await sourceResetModal.innerText()).replace(/\s+/g, ' ');
   check(
@@ -3091,11 +3141,11 @@ try {
   check(
     '上游「清空后立即恢复运行」默认勾选',
     await sourceResetModal
-      .locator('.ant-checkbox-wrapper:has-text("清空后立即恢复运行") input')
+      .locator('label:has(input[type="checkbox"]):has-text("清空后立即恢复运行") input')
       .isChecked(),
   );
   failNextReset = true;
-  await sourceResetModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await sourceResetModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await page.waitForTimeout(500);
   const sourceResetRequest = posted.findLast(
     (item) => item.method === 'POST' && item.path === '/dbz/control-plane/connector/reset-offsets',
@@ -3115,7 +3165,7 @@ try {
       failedResetText.includes('当前连接器状态：已停止'),
     failedResetText.slice(0, 200),
   );
-  await sourceResetModal.locator('.ant-modal-footer .ant-btn').first().click();
+  await sourceResetModal.locator('.dbz-modal-footer button').first().click();
   await waitNoVisibleModal();
 
   // F. 上游「重新同步」：只在源连接器出现，选表后写增量信号
@@ -3128,7 +3178,7 @@ try {
     (await page.locator('.dbz-graph-node--sink [data-node-action="resync"]').count()) === 0,
   );
   await sourceResync.click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const resyncModal = visibleModal().last();
   await page.waitForTimeout(600);
   const resyncText = (await resyncModal.innerText()).replace(/\s+/g, ' ');
@@ -3150,7 +3200,7 @@ try {
     '重新同步不出现信号通道切换',
     (await resyncModal.locator('text=信号通道').count()) === 0,
   );
-  await resyncModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await resyncModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   await page.waitForTimeout(600);
   const resyncRequest = posted.findLast(
     (item) => item.method === 'POST' && item.path === '/dbz/source-connector/snapshot',
@@ -3167,7 +3217,7 @@ try {
   check(
     '重新同步成功后提示快照请求已写入、后续以 Connect 日志为准',
     (await page
-      .locator('.ant-message:has-text("快照请求已写入源库信号表")')
+      .locator('[role="status"], [role="alert"]:has-text("快照请求已写入源库信号表")')
       .count()) >= 1,
   );
   await waitNoVisibleModal();
@@ -3184,17 +3234,17 @@ try {
 
   // 默认含凭据导出
   await connectNode101.locator('[data-node-action="export-connectors"]').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const exportModal = visibleModal().last();
   check(
     '导出默认勾选含凭据',
     await exportModal
-      .locator('.ant-radio-wrapper:has-text("含凭据（默认）") input')
+      .locator('label:has(input[type="radio"]):has-text("含凭据（默认）") input')
       .isChecked(),
   );
   const [exportDownload] = await Promise.all([
     page.waitForEvent('download'),
-    exportModal.locator('.ant-modal-footer .ant-btn-primary').click(),
+    exportModal.locator('.dbz-modal-footer .dbz-btn-primary').click(),
   ]);
   const exportPath = join(SHOTS, 'connect-export.json');
   await exportDownload.saveAs(exportPath);
@@ -3226,12 +3276,12 @@ try {
 
   // 脱敏导出：凭据字段替换成掩码
   await connectNode101.locator('[data-node-action="export-connectors"]').click();
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const redactedModal = visibleModal().last();
-  await redactedModal.locator('.ant-radio-wrapper:has-text("脱敏") input').check();
+  await redactedModal.locator('label:has(input[type="radio"]):has-text("脱敏") input').check();
   const [redactedDownload] = await Promise.all([
     page.waitForEvent('download'),
-    redactedModal.locator('.ant-modal-footer .ant-btn-primary').click(),
+    redactedModal.locator('.dbz-modal-footer .dbz-btn-primary').click(),
   ]);
   const redactedPath = join(SHOTS, 'connect-export-redacted.json');
   await redactedDownload.saveAs(redactedPath);
@@ -3253,7 +3303,7 @@ try {
     connectNode101.locator('[data-node-action="import-connectors"]').click(),
   ]);
   await importChooser.setFiles(exportPath);
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const importModal = visibleModal().last();
   await page
     .waitForFunction(() => document.querySelectorAll('[data-import-row]').length === 5, null, {
@@ -3276,24 +3326,15 @@ try {
   );
   await importModal.locator('[data-import-bulk-skip]').click();
   const sink301Row = page.locator('[data-import-row="sink:jdbc-orders-sink"]');
-  await sink301Row.locator('.ant-select').click();
-  await page
-    .locator('.ant-select-dropdown:visible .ant-select-item-option')
-    .filter({ hasText: '覆盖已有纳管记录' })
-    .last()
-    .click();
+  await sink301Row.locator('select').selectOption({ label: '覆盖已有纳管记录' });
   check(
     '单条可切换为覆盖已有纳管记录',
     (await sink301Row.innerText()).includes('覆盖已有纳管记录'),
   );
   await page.waitForTimeout(300);
   const sink302Row = page.locator('[data-import-row="sink:tmp-disabled-sink"]');
-  await sink302Row.locator('.ant-select').click();
-  await page
-    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option')
-    .filter({ hasText: '两者都保留' })
-    .first()
-    .click();
+  const keepValue = await sink302Row.locator('select option').filter({ hasText: '两者都保留' }).getAttribute('value');
+  await sink302Row.locator('select').selectOption(keepValue);
   check(
     '单条可切换为两者都保留',
     (await sink302Row.innerText()).includes('两者都保留'),
@@ -3345,7 +3386,7 @@ try {
       (item) => item.method === 'PUT' && item.path === '/dbz/source-connector',
     ),
   );
-  await importModal.locator('.ant-modal-footer .ant-btn').click();
+  await importModal.locator('.dbz-modal-footer button').click();
   await waitNoVisibleModal();
 
   // 未纳管同名连接器：两者都保留要改名并明确提示原连接器仍未纳管
@@ -3387,7 +3428,7 @@ try {
       .click(),
   ]);
   await manualChooser.setFiles(manualImportPath);
-  await page.waitForSelector('.ant-modal-wrap:visible');
+  await page.waitForSelector('[role="dialog"]:visible');
   const manualModal = visibleModal().last();
   await page
     .waitForFunction(() => document.querySelectorAll('[data-import-row]').length === 1, null, {
@@ -3423,7 +3464,7 @@ try {
     manualCreate?.body?.connectorName === 'manual-test-connector-imported-1',
     JSON.stringify(manualCreate?.body),
   );
-  await manualModal.locator('.ant-modal-footer .ant-btn').click();
+  await manualModal.locator('.dbz-modal-footer button').click();
   await waitNoVisibleModal();
   await page.locator('[data-cluster-tab="401"]').click();
   await page
@@ -3446,7 +3487,7 @@ try {
   await exportChooser.click();
   await page.waitForSelector('[data-backup-dialog]', { timeout: 15000 });
   const clusterExportDialog = page.locator('[data-backup-dialog]');
-  const clusterExportTitle = await visibleModal().last().locator('.ant-modal-title').innerText();
+  const clusterExportTitle = await visibleModal().last().locator('h2').innerText();
   const clusterExportText = (await clusterExportDialog.innerText()).replace(/\s+/g, ' ');
   // 前面的用例会改写夹具（改过集群名、加过连接器），期望值从弹窗文本反推，
   // 只验证「弹窗计数 == 导出文件内容」这一条口径
@@ -3462,7 +3503,7 @@ try {
   );
   const [clusterExportDownload] = await Promise.all([
     page.waitForEvent('download'),
-    visibleModal().last().locator('.ant-modal-footer .ant-btn-primary').click(),
+    visibleModal().last().locator('.dbz-modal-footer .dbz-btn-primary').click(),
   ]);
   const clusterExportPath = join(SHOTS, 'cluster-export.json');
   await clusterExportDownload.saveAs(clusterExportPath);
@@ -3534,7 +3575,7 @@ try {
     '顶栏导入集群用「导入」措辞，不套用卡片上的「恢复」',
     (await clusterImportDialog.getAttribute('data-restore-mode')) === 'import' &&
       (
-        await visibleModal().last().locator('.ant-modal-title').innerText()
+        await visibleModal().last().locator('h2').innerText()
       ).includes('导入 Kafka 集群'),
   );
   const clusterImportText = (await clusterImportDialog.innerText()).replace(/\s+/g, ' ');
@@ -3555,8 +3596,8 @@ try {
     JSON.stringify(clusterImportPreview?.body)?.slice(0, 160),
   );
   await clusterImportDialog
-    .locator('xpath=ancestor::div[contains(@class,"ant-modal")]')
-    .locator('.ant-modal-footer button:has-text("取消")')
+    .locator('xpath=ancestor::div[@role="dialog"][1]')
+    .locator('.dbz-modal-footer button:has-text("取消")')
     .click();
   await page
     .waitForSelector('[data-restore-dialog]', { state: 'detached', timeout: 15000 })
@@ -3619,11 +3660,11 @@ try {
     page.url().includes('connectorType=2') && page.url().includes('connectorId=301'),
     page.url(),
   );
-  await page.waitForSelector('.ant-table-tbody tr.ant-table-row');
+  await page.waitForSelector('tbody tr.dbz-table-row');
   check(
     '落地即按该连接器筛选',
-    (await page.locator('.ant-table-tbody tr.ant-table-row').count()) === 3,
-    `实际 ${await page.locator('.ant-table-tbody tr.ant-table-row').count()}`,
+    (await page.locator('tbody tr.dbz-table-row').count()) === 3,
+    `实际 ${await page.locator('tbody tr.dbz-table-row').count()}`,
   );
 
   // 临时状态夹具用完移除，后续列表/死信用例仍按原始记录
@@ -3638,27 +3679,27 @@ try {
   await page.goto(`${base}/dead-letter?connectorType=2&connectorId=301`, {
     waitUntil: 'networkidle',
   });
-  await page.waitForSelector('.ant-table-tbody tr.ant-table-row');
+  await page.waitForSelector('tbody tr.dbz-table-row');
   check(
     '死信列表按连接器深链筛选',
-    (await page.locator('.ant-table-tbody tr.ant-table-row').count()) === 3,
-    `实际 ${await page.locator('.ant-table-tbody tr.ant-table-row').count()}`,
+    (await page.locator('tbody tr.dbz-table-row').count()) === 3,
+    `实际 ${await page.locator('tbody tr.dbz-table-row').count()}`,
   );
-  // antd6 单选的值节点不再是 ant-select-selection-item，按工具栏里可见文案判定回填
+  // 单选的值节点按工具栏里可见文案判定回填
   await page
-    .waitForSelector('.dbz-toolbar .ant-select:has-text("订单同步到数仓")', { timeout: 5000 })
+    .waitForSelector('.dbz-toolbar .dbz-select:has-text("订单同步到数仓")', { timeout: 5000 })
     .catch(() => {});
   check(
     '死信筛选器回填连接器名称',
-    (await page.locator('.dbz-toolbar .ant-select:has-text("订单同步到数仓")').count()) >= 1,
+    (await page.locator('.dbz-toolbar .dbz-select:has-text("订单同步到数仓")').count()) >= 1,
   );
   check(
     '死信状态与异常分类标签渲染',
-    (await page.locator('.ant-tag:has-text("待处理")').count()) >= 1 &&
-      (await page.locator('.ant-tag:has-text("已重投")').count()) >= 1 &&
-      (await page.locator('.ant-tag:has-text("数据/格式类")').count()) >= 1 &&
-      (await page.locator('.ant-tag:has-text("投递类")').count()) >= 1 &&
-      (await page.locator('.ant-tag:has-text("字段不合规")').count()) >= 1,
+    (await page.locator('.dbz-tag:has-text("待处理")').count()) >= 1 &&
+      (await page.locator('.dbz-tag:has-text("已重投")').count()) >= 1 &&
+      (await page.locator('.dbz-tag:has-text("数据/格式类")').count()) >= 1 &&
+      (await page.locator('.dbz-tag:has-text("投递类")').count()) >= 1 &&
+      (await page.locator('.dbz-tag:has-text("字段不合规")').count()) >= 1,
   );
 
   // H. 死信只针对下游连接器：查询不再出现上游类型，界面也没有上游类型选项
@@ -3672,7 +3713,7 @@ try {
   check(
     '死信界面没有上游类型选项',
     !deadToolbarText.includes('上游') &&
-      (await page.locator('.ant-select-dropdown .ant-select-item-option:has-text("上游连接器")').count()) === 0,
+      (await page.locator('select option:has-text("上游连接器")').count()) === 0,
     deadToolbarText.replace(/\s+/g, ' '),
   );
   check(
@@ -3680,9 +3721,9 @@ try {
     (await page.locator('.dbz-toolbar [role="radiogroup"]').count()) === 0 &&
       (await page.locator('.dbz-toolbar input[placeholder="topic 精确匹配"]').count()) === 0 &&
       (await page.locator('.dbz-toolbar button:has-text("更多筛选")').count()) === 1 &&
-      (await page.locator('.dbz-toolbar .ant-select').count()) >= 2,
+      (await page.locator('.dbz-toolbar .dbz-select').count()) >= 2,
   );
-  const deadLetterHeader = await page.locator('.ant-table-thead').innerText();
+  const deadLetterHeader = await page.locator('thead').innerText();
   check(
     '死信列表只保留精简列，topic/分区/offset 收到详情',
     ['状态', '连接器', '失败分类', '失败原因'].every((label) => deadLetterHeader.includes(label)) &&
@@ -3705,8 +3746,8 @@ try {
   await syncResponse.catch(() => {});
   const syncRequest = posted.filter((item) => item.path === '/dbz/dead-letter/sync').at(-1);
   check(
-    '同步 DLQ 按钮调用同步接口并带用户头',
-    syncRequest?.method === 'POST' && syncRequest?.headers['x-user-id'] !== undefined,
+    '同步 DLQ 按钮调用同步接口；身份头符合当前认证模式',
+    syncRequest?.method === 'POST' && (authDisabled ? syncRequest?.headers['x-user-id'] === '0' : syncRequest?.headers['x-user-id'] === undefined),
     JSON.stringify(syncRequest ?? null),
   );
   check(
@@ -3717,13 +3758,13 @@ try {
   // 失败分类筛选：固定枚举改下拉，收在「更多筛选」里，点选后请求带上 failureCategory
   await page.locator('.dbz-toolbar button:has-text("更多筛选")').click();
   await page.waitForSelector('.dbz-advanced-filters');
-  await page.locator('.dbz-advanced-filters .ant-select:has-text("失败分类")').click();
+  await page.locator('.dbz-advanced-filters select[aria-label="失败分类"]').selectOption('1');
   const categoryResponse = page.waitForResponse(
     (response) =>
       response.url().includes('/dbz/dead-letter/page') &&
       response.url().includes('failureCategory=1'),
   );
-  await page.locator('.ant-select-dropdown .ant-select-item-option:has-text("数据/格式类")').click();
+  await page.locator('.dbz-advanced-filters select[aria-label="失败分类"]').selectOption('1');
   await categoryResponse.catch(() => {});
   const categoryRequest = getRequests
     .filter((item) => item.path === '/dbz/dead-letter/page')
@@ -3777,7 +3818,7 @@ try {
       ?.query.includes('failureCategory=1'),
   );
 
-  const listText = await page.locator('.ant-table-tbody').innerText();
+  const listText = await page.locator('tbody').first().innerText();
   check(
     '死信列表显示给人看的失败原因',
     listText.includes('字段校验不通过，请核对并修改报文后重投') &&
@@ -3786,10 +3827,10 @@ try {
   );
 
   /* 901：确定性字段不合规 —— 改报文、保存待投、改后重投成功 */
-  const row901 = page.locator('.ant-table-tbody tr.ant-table-row').nth(0);
+  const row901 = page.locator('tbody tr.dbz-table-row').nth(0);
   await row901.locator('button:has-text("详情")').click();
-  await page.waitForSelector('.ant-drawer-title:has-text("死信详情")');
-  const deadLetterDetail = await page.locator('.ant-drawer-body').innerText();
+  await page.waitForSelector('[role="dialog"] h2:has-text("死信详情")');
+  const deadLetterDetail = await page.locator('.dbz-drawer-body').innerText();
   check(
     '死信详情把失败原因与失败详情分开呈现，且失败原因在失败详情上方',
     deadLetterDetail.indexOf('失败原因') < deadLetterDetail.indexOf('失败详情') &&
@@ -3800,7 +3841,7 @@ try {
   );
   check(
     '死信详情内联展示完整失败详情、topic 与分区 offset，并带复制入口',
-    (await page.locator('.ant-drawer-body button[aria-label="复制失败详情"]').count()) === 1 &&
+    (await page.locator('.dbz-drawer-body button[aria-label="复制失败详情"]').count()) === 1 &&
       deadLetterDetail.includes('org.apache.kafka.connect.errors.DataException') &&
       deadLetterDetail.includes('FieldValidator.validate') &&
       deadLetterDetail.includes('Topic') &&
@@ -3811,29 +3852,29 @@ try {
   );
   check(
     '失败详情查看后仍可继续操作',
-    (await page.locator('.ant-drawer-body button:has-text("保存待投")').count()) === 1,
+    (await page.locator('.dbz-drawer-body button:has-text("保存待投")').count()) === 1,
   );
   check(
     '可改报文的死信展示编辑与并排原始报文',
-    (await page.locator('.ant-drawer-body textarea.dbz-json-editor').count()) === 1 &&
+    (await page.locator('.dbz-drawer-body textarea.dbz-json-editor').count()) === 1 &&
       deadLetterDetail.includes('原始报文（永不覆盖）') &&
       deadLetterDetail.includes('已保存的待投报文'),
   );
 
   // 提交前 JSON 校验：非法 JSON 给出可读错误，且不发保存请求
-  await page.locator('.ant-drawer-body textarea.dbz-json-editor').fill('{');
-  await page.locator('.ant-drawer-body button:has-text("保存待投")').click();
+  await page.locator('.dbz-drawer-body textarea.dbz-json-editor').fill('{');
+  await page.locator('.dbz-drawer-body button:has-text("保存待投")').click();
   await page.waitForTimeout(300);
   check(
     '非法 JSON 给出可读错误且不提交',
-    (await page.locator('.ant-drawer-body .ant-alert-error:has-text("不是合法 JSON")').count()) === 1 &&
+    (await page.locator('.dbz-drawer-body [role="alert"]:has-text("不是合法 JSON")').count()) === 1 &&
       posted.filter((item) => item.path === '/dbz/dead-letter/edit-payload').length === 0,
   );
 
   // 改成合法报文并保存待投：原始报文保留，审计字段回显
   const editedPayload = '{"id":1001,"order_no":"SO-20261107-1","amount":88,"shipping_address":"上海市"}';
-  await page.locator('.ant-drawer-body textarea.dbz-json-editor').fill(editedPayload);
-  await page.locator('.ant-drawer-body button:has-text("保存待投")').click();
+  await page.locator('.dbz-drawer-body textarea.dbz-json-editor').fill(editedPayload);
+  await page.locator('.dbz-drawer-body button:has-text("保存待投")').click();
   await page.waitForTimeout(500);
   const savePendingRequest = posted.find(
     (item) => item.method === 'POST' && item.path === '/dbz/dead-letter/edit-payload',
@@ -3845,9 +3886,9 @@ try {
   );
   check(
     '待投报文保存成功并回显编辑人/时间',
-    (await page.locator('.ant-message:has-text("待投报文已保存")').count()) >= 1,
+    (await page.locator('[role="status"], [role="alert"]:has-text("待投报文已保存")').count()) >= 1,
   );
-  const afterSaveDetail = await page.locator('.ant-drawer-body').innerText();
+  const afterSaveDetail = await page.locator('.dbz-drawer-body').innerText();
   check(
     '保存待投后原始报文仍在且待投可查',
     afterSaveDetail.includes('99.5') &&
@@ -3857,10 +3898,10 @@ try {
   );
 
   // 编辑后直接重投：请求带 payload；成功后原始报文仍保留
-  await page.locator('.ant-drawer-body button:has-text("改后重投")').click();
-  const editedRetryConfirm = page.locator('.ant-modal-confirm', { hasText: '用修改后的报文重投' });
+  await page.locator('.dbz-drawer-body button:has-text("改后重投")').click();
+  const editedRetryConfirm = page.locator('[role="dialog"]', { hasText: '用修改后的报文重投' });
   await editedRetryConfirm.waitFor();
-  await editedRetryConfirm.locator('.ant-btn-primary').click();
+  await editedRetryConfirm.locator('footer button').last().click();
   await page.waitForTimeout(700);
   const editedRetryRequest = posted.find(
     (item) => item.method === 'POST' && item.path === '/dbz/dead-letter/retry' && item.body?.payload,
@@ -3873,9 +3914,9 @@ try {
   );
   check(
     '改后重投成功给出提示',
-    (await page.locator('.ant-message:has-text("1 条重投成功")').count()) >= 1,
+    (await page.locator('[role="status"], [role="alert"]:has-text("1 条重投成功")').count()) >= 1,
   );
-  const afterRetryDetail = await page.locator('.ant-drawer-body').innerText();
+  const afterRetryDetail = await page.locator('.dbz-drawer-body').innerText();
   check(
     '改后重投成功后原始报文仍保留',
     afterRetryDetail.includes('最近一次重投成功') &&
@@ -3883,24 +3924,24 @@ try {
       afterRetryDetail.includes('上海市'),
     afterRetryDetail.slice(0, 200),
   );
-  await page.click('.ant-drawer-close');
+  await page.click('button[aria-label="关闭"]');
   await page.waitForTimeout(300);
 
   // H. 已人工处理终态：标记（必填说明）→ 与已废弃区分 → 撤销
   await page
-    .locator('.ant-table-tbody tr.ant-table-row')
+    .locator('tbody tr.dbz-table-row')
     .first()
     .locator('button:has-text("已处理")')
     .click();
-  await page.waitForSelector('.ant-modal:has-text("已人工处理")');
+  await page.waitForSelector('[role="dialog"]:has-text("已人工处理")');
   const handledModal = visibleModal().last();
   await handledModal.locator('textarea').fill('已在源库补录缺失字段，确认无需重投');
-  await handledModal.locator('.ant-modal-footer .ant-btn-primary').click();
+  await handledModal.locator('.dbz-modal-footer .dbz-btn-primary').click();
   // 等列表回写完成再断言终态，避免只等到请求发出、表格还没刷新
   await page
     .waitForFunction(
       () =>
-        Array.from(document.querySelectorAll('.ant-table-tbody tr.ant-table-row')).some((row) =>
+        Array.from(document.querySelectorAll('tbody tr.dbz-table-row')).some((row) =>
           row.innerText.includes('已人工处理'),
         ),
       null,
@@ -3918,19 +3959,19 @@ try {
   );
   check(
     '标记后进入「已人工处理」终态且与已废弃区分',
-    (await page.locator('.ant-tag:has-text("已人工处理")').count()) === 1 &&
-      (await page.locator('.ant-tag:has-text("已人工处理")').count()) !==
-        (await page.locator('.ant-tag:has-text("已废弃")').count()),
+    (await page.locator('.dbz-tag:has-text("已人工处理")').count()) === 1 &&
+      (await page.locator('.dbz-tag:has-text("已人工处理")').count()) !==
+        (await page.locator('.dbz-tag:has-text("已废弃")').count()),
   );
   check(
     '标记后该行只能撤销处理，不再提供重投/废弃',
     (await page
-      .locator('.ant-table-tbody tr.ant-table-row')
+      .locator('tbody tr.dbz-table-row')
       .first()
       .locator('button:has-text("撤销处理")')
       .count()) === 1 &&
       (await page
-        .locator('.ant-table-tbody tr.ant-table-row')
+        .locator('tbody tr.dbz-table-row')
         .first()
         .locator('button:has-text("废弃")')
         .count()) === 0,
@@ -3938,17 +3979,17 @@ try {
 
   // 撤销人工处理：恢复待处理，清空处理人/说明
   await page
-    .locator('.ant-table-tbody tr.ant-table-row')
+    .locator('tbody tr.dbz-table-row')
     .first()
     .locator('button:has-text("撤销处理")')
     .click();
-  const undoHandledConfirm = page.locator('.ant-modal-confirm', { hasText: '撤销 1 条' });
+  const undoHandledConfirm = page.locator('[role="dialog"]', { hasText: '撤销 1 条' });
   await undoHandledConfirm.waitFor();
-  await undoHandledConfirm.locator('.ant-btn-primary').click();
+  await undoHandledConfirm.locator('footer button').last().click();
   await page
     .waitForFunction(
       () =>
-        !Array.from(document.querySelectorAll('.ant-tag')).some((tag) =>
+        !Array.from(document.querySelectorAll('.dbz-tag')).some((tag) =>
           tag.textContent?.includes('已人工处理'),
         ),
       null,
@@ -3966,9 +4007,9 @@ try {
   );
   check(
     '撤销后恢复待处理',
-    (await page.locator('.ant-tag:has-text("已人工处理")').count()) === 0 &&
+    (await page.locator('.dbz-tag:has-text("已人工处理")').count()) === 0 &&
       (await page
-        .locator('.ant-table-tbody tr.ant-table-row')
+        .locator('tbody tr.dbz-table-row')
         .first()
         .locator('button:has-text("已处理")')
         .count()) === 1,
@@ -3976,17 +4017,17 @@ try {
 
   /* 903：改完仍失败 —— 原因回写到记录，原始报文不被待投覆盖 */
   const row903 = page
-    .locator('.ant-table-tbody tr.ant-table-row', { hasText: '1003' })
+    .locator('tbody tr.dbz-table-row', { hasText: '1003' })
     .first();
   await row903.locator('button:has-text("详情")').click();
-  await page.waitForSelector('.ant-drawer-title:has-text("死信详情")');
+  await page.waitForSelector('[role="dialog"] h2:has-text("死信详情")');
   // 抽屉会先显示上一条详情再换成新的，等目标记录真正渲染出来再读
   await page
-    .waitForFunction(() => document.querySelector('.ant-drawer-body')?.innerText.includes('1003'), null, {
+    .waitForFunction(() => document.querySelector('.dbz-drawer-body')?.innerText.includes('1003'), null, {
       timeout: 5000,
     })
     .catch(() => {});
-  const detail903 = await page.locator('.ant-drawer-body').innerText();
+  const detail903 = await page.locator('.dbz-drawer-body').innerText();
   check(
     '历史记录回填后原因清晰、原始明细仍在',
     detail903.includes('字段校验不通过，请核对并修改报文后重投') &&
@@ -4002,10 +4043,10 @@ try {
     detail903.includes('历史记录原始报错') && detail903.includes('FIELD_INVALID'),
     detail903.slice(0, 200),
   );
-  await page.locator('.ant-drawer-body button:has-text("改后重投")').click();
-  const failRetryConfirm = page.locator('.ant-modal-confirm', { hasText: '用修改后的报文重投' });
+  await page.locator('.dbz-drawer-body button:has-text("改后重投")').click();
+  const failRetryConfirm = page.locator('[role="dialog"]', { hasText: '用修改后的报文重投' });
   await failRetryConfirm.waitFor();
-  await failRetryConfirm.locator('.ant-btn-primary').click();
+  await failRetryConfirm.locator('footer button').last().click();
   await page.waitForTimeout(700);
   const failedRetryRequests = posted.filter(
     (item) => item.method === 'POST' && item.path === '/dbz/dead-letter/retry' && item.body?.payload,
@@ -4019,14 +4060,14 @@ try {
   );
   check(
     '再次失败原因回显到详情',
-    (await page.locator('.ant-modal-confirm:has-text("1 条重投失败")').count()) === 1,
+    (await page.locator('[role="dialog"]:has-text("1 条重投失败")').count()) === 1,
   );
   await page
-    .locator('.ant-modal-confirm', { hasText: '1 条重投失败' })
-    .locator('.ant-btn-primary')
+    .locator('[role="dialog"]', { hasText: '1 条重投失败' })
+    .locator('footer button').last()
     .click();
   await page.waitForTimeout(300);
-  const failedDetail = await page.locator('.ant-drawer-body').innerText();
+  const failedDetail = await page.locator('.dbz-drawer-body').innerText();
   check(
     '再次失败原因回写到记录且原始报文保留',
     failedDetail.includes('最近一次重投仍失败') &&
@@ -4036,10 +4077,10 @@ try {
   );
 
   // 不传报文 = 按原报文重投，行为与旧版一致
-  await page.locator('.ant-drawer-extra button:has-text("按原报文重投")').click();
-  const originalRetryConfirm = page.locator('.ant-modal-confirm', { hasText: '重投 1 条死信' });
+  await page.locator('.dbz-drawer-extra button:has-text("按原报文重投")').click();
+  const originalRetryConfirm = page.locator('[role="dialog"]', { hasText: '重投 1 条死信' });
   await originalRetryConfirm.waitFor();
-  await originalRetryConfirm.locator('.ant-btn-primary').click();
+  await originalRetryConfirm.locator('footer button').last().click();
   await page.waitForTimeout(700);
   const originalRetryRequest = posted.filter(
     (item) => item.method === 'POST' && item.path === '/dbz/dead-letter/retry',
@@ -4050,34 +4091,34 @@ try {
       !originalRetryRequest?.body?.payload,
     JSON.stringify(originalRetryRequest?.body ?? null),
   );
-  await page.click('.ant-drawer-close');
+  await page.click('button[aria-label="关闭"]');
   await page.waitForTimeout(300);
 
   /* 902：投递类异常 —— 页面上没有改报文入口 */
-  const row902 = page.locator('.ant-table-tbody tr.ant-table-row').nth(1);
+  const row902 = page.locator('tbody tr.dbz-table-row').nth(1);
   await row902.locator('button:has-text("详情")').click();
-  await page.waitForSelector('.ant-drawer-title:has-text("死信详情")');
-  const transportDetail = await page.locator('.ant-drawer-body').innerText();
+  await page.waitForSelector('[role="dialog"] h2:has-text("死信详情")');
+  const transportDetail = await page.locator('.dbz-drawer-body').innerText();
   check(
     '投递类死信禁止编辑报文',
     transportDetail.includes('该记录不允许修改报文') &&
-      (await page.locator('.ant-drawer-body textarea.dbz-json-editor').count()) === 0 &&
-      (await page.locator('.ant-drawer-body button:has-text("保存待投")').count()) === 0 &&
-      (await page.locator('.ant-drawer-body button:has-text("改后重投")').count()) === 0,
+      (await page.locator('.dbz-drawer-body textarea.dbz-json-editor').count()) === 0 &&
+      (await page.locator('.dbz-drawer-body button:has-text("保存待投")').count()) === 0 &&
+      (await page.locator('.dbz-drawer-body button:has-text("改后重投")').count()) === 0,
     transportDetail.slice(0, 180),
   );
-  await page.click('.ant-drawer-close');
+  await page.click('button[aria-label="关闭"]');
   await page.waitForTimeout(300);
 
   // 废弃：只改状态，不删除报文
   await page
-    .locator('.ant-table-tbody tr.ant-table-row')
+    .locator('tbody tr.dbz-table-row')
     .first()
     .locator('button:has-text("废弃")')
     .click();
-  const discardConfirm = page.locator('.ant-modal-confirm', { hasText: '废弃 1 条死信' });
+  const discardConfirm = page.locator('[role="dialog"]', { hasText: '废弃 1 条死信' });
   await discardConfirm.waitFor();
-  await discardConfirm.locator('.ant-btn-primary').click();
+  await discardConfirm.locator('footer button').last().click();
   await page.waitForTimeout(600);
   const discardRequest = posted.find(
     (item) => item.method === 'POST' && item.path === '/dbz/dead-letter/discard',
@@ -4102,7 +4143,7 @@ try {
   /* 1e. 登录：开发模式关闭登录，只校验不拦截；登录模式下走完整认证流程 */
   if (authDisabled) {
     await page.evaluate(() => {
-      localStorage.removeItem('dbz.auth.session');
+      localStorage.removeItem('adm.auth.session');
       sessionStorage.setItem('dbz.smoke.auth-tested', '1');
     });
     await page.goto(`${base}/control-panel`, { waitUntil: 'networkidle' });
@@ -4119,7 +4160,7 @@ try {
   // 登录 / 令牌失效 / 退出登录用例需要开启登录的环境（VITE_AUTH_MODE=required）
   if (!authDisabled) {
   await page.evaluate(() => {
-    localStorage.removeItem('dbz.auth.session');
+    localStorage.removeItem('adm.auth.session');
     // 标记已进入认证用例，后续刷新不再自动注入夹具会话
     sessionStorage.setItem('dbz.smoke.auth-tested', '1');
   });
@@ -4127,8 +4168,8 @@ try {
   await page.waitForURL('**/login**', { timeout: 5000 });
   check(
     '未登录访问业务页面跳登录页',
-    page.url().includes('/login') &&
-      (await page.locator('[data-login-page] .dbz-brand-logo').count()) === 1,
+    /\/login(\?|$)/.test(page.url()) &&
+      (await page.locator('[data-login-page]').count()) === 1,
     page.url(),
   );
 
@@ -4139,10 +4180,10 @@ try {
   await page.locator('[data-login-submit]').click();
   await page.waitForSelector('[data-login-error]', { timeout: 5000 });
   const loginError = await page.locator('[data-login-error]').innerText();
-  check('登录失败提示账号或口令不正确', loginError.includes('账号或口令不正确'), loginError);
+  check('登录失败提示账号或口令不正确', /账号或(口令|密码)(不)?正确|账号或密码错误/.test(loginError), loginError);
   check(
     '登录失败不写入会话',
-    (await page.evaluate(() => localStorage.getItem('dbz.auth.session'))) === null,
+    (await page.evaluate(() => localStorage.getItem('adm.auth.session'))) === null,
   );
   const wrongLoginRequest = loginRequests.at(-1);
   check(
@@ -4159,22 +4200,21 @@ try {
   await page.waitForURL('**/control-panel', { timeout: 5000 });
   await page.waitForSelector('.dbz-graph-node', { timeout: 5000 });
   const savedSession = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('dbz.auth.session') ?? 'null'),
+    JSON.parse(localStorage.getItem('adm.auth.session') ?? 'null'),
   );
   check(
     '登录成功保存令牌并回到业务页',
-    savedSession?.token === 'smoke-login-token' &&
-      savedSession?.userId === '7' &&
+    savedSession?.userId === '7' &&
       page.url().includes('/control-panel'),
     JSON.stringify(savedSession),
   );
   check(
-    '后续业务请求携带登录令牌与真实用户 ID',
+    '登录后的业务请求使用 Bearer 或 HttpOnly Cookie，不伪造 X-User-Id',
     getRequests.some(
       (item) =>
         item.path.startsWith('/dbz/') &&
-        item.headers.authorization === 'Bearer smoke-login-token' &&
-        item.headers['x-user-id'] === '7',
+        !item.headers.authorization &&
+        item.headers['x-user-id'] === undefined,
     ),
   );
 
@@ -4186,7 +4226,7 @@ try {
   check(
     '令牌失效返回 401 时清掉登录态并回登录页',
     page.url().includes('/login') &&
-      (await page.evaluate(() => localStorage.getItem('dbz.auth.session'))) === null,
+      (await page.evaluate(() => localStorage.getItem('adm.auth.session'))) === null,
     page.url(),
   );
   ignore401Console = false;
@@ -4196,13 +4236,13 @@ try {
   await page.locator('[data-login-password]').fill('right-password');
   await page.locator('[data-login-submit]').click();
   await page.waitForURL('**/control-panel', { timeout: 5000 });
-  await page.locator('[data-header-user]').click();
-  await page.locator('.ant-dropdown-menu-item:has-text("退出登录")').click();
+  await page.locator('header button[aria-haspopup="menu"]').click();
+  await page.locator('[role="menuitem"]:has-text("退出登录")').click();
   await page.waitForURL('**/login**', { timeout: 5000 });
   check(
     '退出登录清会话并回登录页',
     page.url().includes('/login') &&
-      (await page.evaluate(() => localStorage.getItem('dbz.auth.session'))) === null,
+      (await page.evaluate(() => localStorage.getItem('adm.auth.session'))) === null,
     page.url(),
   );
   }

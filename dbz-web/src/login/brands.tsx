@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 
-export type BrandKey = "adm" | "jobx" | "msg" | "alarm" | "dbz" | "dtw" | "syn";
+export type BrandKey = "adm" | "jobx" | "msg" | "alarm" | "dbz" | "dtw" | "syn" | "oss";
 
 export interface SceneStat {
   value: string;
@@ -77,6 +77,7 @@ export const SUITE: Array<{ key: BrandKey; label: string }> = [
   { key: "dbz", label: "dbz" },
   { key: "dtw", label: "DTW" },
   { key: "syn", label: "Syn" },
+  { key: "oss", label: "OSS" },
 ];
 
 /* ------------------------------------------------------------------ *
@@ -452,6 +453,28 @@ const dtwGlyph = (
 /* ------------------------------------------------------------------ *
  * 7 / 7  Syn · 五段编排流水线 + 幂等台账
  * ------------------------------------------------------------------ */
+const ossGlyph = (
+  <svg viewBox="32 92 616 268" className="g-scene" role="img" aria-label="存储桶、文件引用与上传下载">
+    <defs>
+      <linearGradient id="oss-fill" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#8fa8ff" stopOpacity="0.4" />
+        <stop offset="1" stopColor="#4957d8" stopOpacity="0.05" />
+      </linearGradient>
+    </defs>
+    <circle cx="548" cy="88" r="126" fill="url(#oss-fill)" />
+    <path d="M108 156h172l22 26h164v154H108Z" className="g-card-a" />
+    <path d="M108 182h358" className="g-line" />
+    <rect x="138" y="216" width="128" height="82" rx="10" className="g-card" />
+    <rect x="288" y="216" width="146" height="14" rx="7" className="g-track" />
+    <rect x="288" y="246" width="116" height="12" rx="6" className="g-track" />
+    <rect x="288" y="274" width="134" height="12" rx="6" className="g-track" />
+    <rect x="492" y="142" width="108" height="142" rx="12" className="g-card-b" />
+    <path d="M516 178h60M516 206h60M516 234h38" className="g-line" />
+    <path d="M420 322h96m-24-24 24 24-24 24" className="g-flow" />
+    <text x="118" y="136" className="g-label">BUCKET / OBJECT</text>
+  </svg>
+);
+
 const synGlyph = (
   <svg viewBox="32 92 616 268" className="g-scene" role="img" aria-label="五段同步编排流水线与幂等回放">
     <defs>
@@ -697,5 +720,30 @@ export const BRANDS: Record<BrandKey, LoginBrand> = {
     sceneCaption: "数据抽取 → 五段编排 → 投递 → 去重台账",
     stats: [{ value: "五段", label: "规则编排", sub: "命中即停 / 可扇出" }, { value: "逐条", label: "去重记录", sub: "可回放" }],
     glyph: synGlyph,
+  },
+  oss: {
+    tagline: "桶、文件引用与上传下载，在同一处清晰管理。",
+    shortTerms: "桶 · 对象 · 引用",
+    key: "oss",
+    mark: "OS",
+    name: "对象存储控制台",
+    en: "存储桶 · 文件引用",
+    eyebrow: "对象存储",
+    headline: ["每一份文件，", "都能找到它的桶与引用。"],
+    description: "管理存储桶、文件引用和上传下载；物理对象按内容去重，预览与下载沿用统一的文件服务前缀。",
+    features: ["桶与文件引用统一查询，保留原始字符串 ID", "拖拽上传、进度反馈、预览与下载集中完成", "删除引用和级联删除均需审核口令确认"],
+    terms: "桶 · 对象 · 引用 · SHA-256 · 预览",
+    storyFoot: "删除引用不会立即删除物理对象；失去全部引用的对象由服务端孤儿任务回收。",
+    formTitle: "登录对象存储",
+    formSubtitle: "使用统一账号管理存储桶与文件。",
+    accountPlaceholder: "登录账号",
+    passwordPlaceholder: "请输入口令",
+    submitLabel: "登录",
+    busyLabel: "登录中…",
+    noteTitle: "文件通道",
+    noteBody: "业务接口使用 /oss-rs-svr，登录与权限由 adm 统一提供。上传采用 multipart 独立通道，下载和预览继续使用服务端返回的地址。",
+    sceneCaption: "选择桶 → 上传文件 → 预览 / 下载 / 引用管理",
+    stats: [{ value: "按桶", label: "文件引用", sub: "筛选与检索" }, { value: "SHA-256", label: "内容去重", sub: "服务端计算" }],
+    glyph: ossGlyph,
   },
 };

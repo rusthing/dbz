@@ -9,7 +9,7 @@
  * 连接器 trace），悬停展示比让人去翻日志省事得多。
  */
 
-import { Popover, Tag } from 'antd';
+import { Popover, Tag } from '@/components/legacy-ui';
 import type { ReactNode } from 'react';
 import type { DicItem } from '../dic';
 import { dicItem } from '../dic';

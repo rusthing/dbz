@@ -6,7 +6,7 @@
  * 判定一致。只写库内纳管记录，不向远端注册或删除连接器。
  */
 
-import { Alert, App as AntdApp, Button, Radio, Tag, Typography } from 'antd';
+import { Alert, App as AntdApp, Button, Radio, Tag, Typography } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import { useEffect, useState } from 'react';
 import { backupApi } from '../../api/backup';

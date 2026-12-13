@@ -12,9 +12,9 @@ import {
   ReloadOutlined,
   ThunderboltOutlined,
   UploadOutlined,
-} from '@ant-design/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tooltip } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+} from '@/components/icons';
+import { Alert, Button, Card, Input, Select, Space, Tooltip } from '@/components/legacy-ui';
+import type { ColumnsType } from '@/components/table-types';
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { kafkaConnectApi } from '../../api/kafka-connect';
@@ -33,6 +33,7 @@ import {
   detectKeyOf,
 } from '../../components/connector-ops/detect';
 import EnabledSwitch from '../../components/EnabledSwitch';
+import { useControlledDelete } from '../../components/ControlledDeleteModal';
 import StatusTag from '../../components/StatusTag';
 import type { StatusDetail } from '../../components/StatusTag';
 import { dicOptions, kafkaConnectStatusDic } from '../../dic';
@@ -71,7 +72,6 @@ function statusDetailOf(record: DbzKafkaConnectVo, brokerName: string): StatusDe
 }
 
 export default function KafkaConnectPage() {
-  const { message, modal } = AntdApp.useApp();
   const navigate = useNavigate();
   const broker = useBrokerOptions();
   const [draft, setDraft] = useState<FilterDraft>({});
@@ -85,7 +85,8 @@ export default function KafkaConnectPage() {
   const pendingImportTarget = useRef<DbzKafkaConnectVo | null>(null);
 
   const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
-    usePagedQuery<DbzKafkaConnectVo>((params) => kafkaConnectApi.page(params));
+    usePagedQuery<DbzKafkaConnectVo>((params) => kafkaConnectApi.page(params), {}, 10, 'dbz-connect-page');
+  const controlledDelete = useControlledDelete(reload);
 
   /** 把草稿翻译成 QueryDto 的查询参数；空值不传，避免变成等值条件 */
   const applyFilters = useCallback(
@@ -100,21 +101,10 @@ export default function KafkaConnectPage() {
   );
 
   const handleDelete = (record: DbzKafkaConnectVo) => {
-    modal.confirm({
+    controlledDelete.open({
       title: `删除集群「${record.name}」？`,
-      content: '如果还有连接器挂在这台集群上，删除会被阻止；请先删除或改挂这些连接器。',
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: async () => {
-        try {
-          await kafkaConnectApi.remove(record.id);
-          message.success('删除成功');
-          reload();
-        } catch (reason) {
-          message.error(errorMessage(reason));
-        }
-      },
+      description: '如果还有连接器挂在这台集群上，删除会被阻止；请先删除或改挂这些连接器。删除不可恢复，并会记录删除审计。',
+      remove: (auditPswd) => kafkaConnectApi.remove(record.id, auditPswd),
     });
   };
 
@@ -467,6 +457,7 @@ export default function KafkaConnectPage() {
         onClose={() => setImportRequest(null)}
         onDone={reload}
       />
+      {controlledDelete.dialog}
     </Card>
   );
 }

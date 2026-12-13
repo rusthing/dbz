@@ -8,7 +8,7 @@
  * 因此预览与执行都先取全量上游/下游记录，不能只看目标 Connect 名下的那几条。
  */
 
-import { Alert, App as AntdApp, Button, Select, Tag, Typography } from 'antd';
+import { Alert, App as AntdApp, Button, Select, Tag, Typography } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import { useEffect, useMemo, useState, type HTMLAttributes } from 'react';
 import { kafkaConnectorApi } from '../../api/kafka-connector';
@@ -632,9 +632,9 @@ export default function ImportConnectorsModal({
                           <Select<ImportDecision>
                             value={item.decision}
                             style={{ width: 200 }}
-                            onChange={(value) =>
-                              setDecision(item.row.direction, item.row.connectorName, value)
-                            }
+                            onChange={(value) => {
+                              if (value) setDecision(item.row.direction, item.row.connectorName, value);
+                            }}
                             options={[
                               ...(canOverwriteImport(item.conflict)
                                 ? [

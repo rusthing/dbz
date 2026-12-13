@@ -8,8 +8,8 @@
  * 排序值/启用状态都从节点记录读，不额外请求接口。操作列复用图形视图的
  * `CanvasNodeAction` 枚举，避免两套操作口径漂移。
  */
-import { Button, Space, Switch, Tag, Tooltip } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { Button, Space, Switch, Tag, Tooltip } from '@/components/legacy-ui';
+import type { ColumnsType } from '@/components/table-types';
 import {
   NODE_KIND_COLOR,
   NODE_KIND_LABEL,

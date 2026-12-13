@@ -29,7 +29,7 @@ import { EMPTY_TEXT } from '../utils/format';
 export interface DicItem<V extends number = number> {
   value: V;
   label: string;
-  /** antd Tag 的预设色 */
+  /** 状态 Tag 的预设色 */
   color: string;
 }
 
@@ -131,7 +131,7 @@ export function dicLabel<V extends number>(dic: DicItem<V>[], value: V | null | 
   return dicItem(dic, value)?.label ?? `未知状态(${value})`;
 }
 
-/** # 转成 antd Select 的选项 */
+/** # 转成 通用 Select 的选项 */
 export function dicOptions<V extends number>(dic: DicItem<V>[]): { value: V; label: string }[] {
   return dic.map((item) => ({ value: item.value, label: item.label }));
 }

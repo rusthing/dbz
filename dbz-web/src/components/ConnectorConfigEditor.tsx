@@ -37,7 +37,7 @@
  * - `fill`：其余默认项只补空键，用户调过的值不动。
  */
 
-import { Alert, AutoComplete, Button, Input, Segmented, Select, Space, Typography } from 'antd';
+import { Alert, AutoComplete, Button, Input, Segmented, Select, Space, Typography } from '@/components/legacy-ui';
 import { useMemo, useState } from 'react';
 import JsonEditor from './JsonEditor';
 
@@ -1121,7 +1121,7 @@ export default function ConnectorConfigEditor({
           options={field.options?.map((option) => ({ value: option }))}
           placeholder={field.placeholder}
           filterOption
-          onChange={(next) => setField(field.key, next ?? '')}
+          onChange={(next: string | undefined) => setField(field.key, next ?? '')}
         />
       ) : (
         <Select
@@ -1138,7 +1138,7 @@ export default function ConnectorConfigEditor({
           popupMatchSelectWidth={!field.optionHints}
           optionRender={
             field.optionHints
-              ? (option) => (
+              ? (option: { value: unknown; data: { hint?: string } }) => (
                   // 值这一列定宽，各条注释才对得齐（见 global.css 的 .dbz-option-row）
                   <div className="dbz-option-row">
                     <span className="dbz-mono">{toText(option.value)}</span>
@@ -1151,7 +1151,7 @@ export default function ConnectorConfigEditor({
                 )
               : undefined
           }
-          onChange={(next) => setField(field.key, next ?? '')}
+          onChange={(next: string | undefined) => setField(field.key, next ?? '')}
         />
       );
     } else if (field.kind === 'password') {
@@ -1159,7 +1159,7 @@ export default function ConnectorConfigEditor({
         <Input.Password
           {...common}
           autoComplete="new-password"
-          onChange={(event) => setField(field.key, event.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setField(field.key, event.target.value)}
         />
       );
     } else if (field.kind === 'number') {
@@ -1168,7 +1168,7 @@ export default function ConnectorConfigEditor({
           {...common}
           inputMode="numeric"
           className="dbz-mono"
-          onChange={(event) => setField(field.key, event.target.value.trim())}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setField(field.key, event.target.value.trim())}
         />
       );
     } else {
@@ -1176,7 +1176,7 @@ export default function ConnectorConfigEditor({
         <Input
           {...common}
           className="dbz-mono"
-          onChange={(event) => setField(field.key, event.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setField(field.key, event.target.value)}
         />
       );
     }

@@ -11,10 +11,10 @@ import {
   ReloadOutlined,
   SyncOutlined,
   ThunderboltOutlined,
-} from '@ant-design/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from 'antd';
+} from '@/components/icons';
+import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from '@/components/legacy-ui';
 import { Drawer } from '../../lib/federated-overlay';
-import type { ColumnsType } from 'antd/es/table';
+import type { ColumnsType } from '@/components/table-types';
 import { useCallback, useState } from 'react';
 import { sourceConnectorApi } from '../../api/source-connector';
 import type { ConnectorRunStatus, DbzSourceConnectorVo, Id } from '../../api/types';
@@ -32,6 +32,7 @@ import {
 } from '../../components/connector-ops/detect';
 import { restartManagedConnector } from '../../components/connector-ops/restart';
 import EnabledSwitch from '../../components/EnabledSwitch';
+import { useControlledDelete } from '../../components/ControlledDeleteModal';
 import StatusTag from '../../components/StatusTag';
 import { connectorRunStatusDic, dicOptions } from '../../dic';
 import { useClusterOptions } from '../../hooks/useOptions';
@@ -67,7 +68,8 @@ export default function SourceConnectorPage() {
   const [resetTarget, setResetTarget] = useState<ResetOffsetsTarget | null>(null);
 
   const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
-    usePagedQuery<DbzSourceConnectorVo>((params) => sourceConnectorApi.page(params));
+    usePagedQuery<DbzSourceConnectorVo>((params) => sourceConnectorApi.page(params), {}, 10, 'dbz-source-page');
+  const controlledDelete = useControlledDelete(reload);
 
   const applyFilters = useCallback(
     (next: FilterDraft) => {
@@ -82,22 +84,10 @@ export default function SourceConnectorPage() {
   );
 
   const handleDelete = (record: DbzSourceConnectorVo) => {
-    modal.confirm({
+    controlledDelete.open({
       title: `删除上游连接器「${record.name}」？`,
-      content:
-        '删除会先从集群注销连接器，再删除记录；注销失败则删除失败。若仍有下游挂载，删除会被阻止，请先处理下游。',
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: async () => {
-        try {
-          await sourceConnectorApi.remove(record.id);
-          message.success('删除成功');
-          reload();
-        } catch (reason) {
-          message.error(errorMessage(reason));
-        }
-      },
+      description: '删除会先从集群注销连接器，再删除记录；注销失败则删除失败。若仍有下游挂载，删除会被阻止，请先处理下游。',
+      remove: (auditPswd) => sourceConnectorApi.remove(record.id, auditPswd),
     });
   };
 
@@ -501,6 +491,7 @@ export default function SourceConnectorPage() {
       >
         <pre className="dbz-json-view">{prettyJson(preview?.connectorConfig)}</pre>
       </Drawer>
+      {controlledDelete.dialog}
     </Card>
   );
 }

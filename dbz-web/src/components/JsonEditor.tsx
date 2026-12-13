@@ -8,7 +8,7 @@
  * 组件是受控的（`value` / `onChange`），可以直接放进 `Form.Item`。
  */
 
-import { Button, Input, Space, Typography } from 'antd';
+import { Button, Input, Space, Typography } from '@/components/legacy-ui';
 import { useMemo, useState } from 'react';
 
 interface JsonEditorProps {

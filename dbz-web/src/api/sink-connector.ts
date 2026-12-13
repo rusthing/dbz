@@ -28,6 +28,7 @@ export const sinkConnectorApi = {
   /** 修改 */
   modify: (input: DbzSinkConnectorModifyInput): Promise<DbzSinkConnectorVo> => apiPut(BASE, input),
 
-  /** 删除 */
-  remove: (id: Id): Promise<DbzSinkConnectorVo> => apiDelete(`${BASE}/${id}`),
+  /** 删除（需审核/登录口令 SM3 摘要） */
+  remove: (id: Id, auditPswd: string): Promise<DbzSinkConnectorVo> =>
+    apiDelete(`${BASE}/${id}`, undefined, { "X-Audit-Pswd": auditPswd }),
 };

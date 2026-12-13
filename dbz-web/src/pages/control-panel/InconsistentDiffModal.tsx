@@ -18,9 +18,9 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, App as AntdApp, Button, Empty, Input, Radio, Space, Spin, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App as AntdApp, Button, Empty, Input, Radio, Space, Spin, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
-import type { ColumnsType } from 'antd/es/table';
+import type { ColumnsType } from '@/components/table-types';
 import { ApiError } from '../../api/client';
 import { controlPlaneApi } from '../../api/control-plane';
 import type {
@@ -362,7 +362,7 @@ export default function InconsistentDiffModal({
           placeholder={
             side === 'local' ? '已脱敏，留空保持库内原值' : '已脱敏，留空保持远端原值'
           }
-          onChange={(event) => setEdit(row.key, event.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => setEdit(row.key, event.target.value)}
         />
       );
     }
@@ -370,7 +370,7 @@ export default function InconsistentDiffModal({
       <Input
         size="small"
         value={current ?? editableValueOf(row)}
-        onChange={(event) => setEdit(row.key, event.target.value)}
+        onChange={(event: React.ChangeEvent<HTMLInputElement>) => setEdit(row.key, event.target.value)}
         placeholder={side === 'local' ? '已保存的配置' : '远端配置'}
       />
     );
@@ -475,7 +475,7 @@ export default function InconsistentDiffModal({
               <Typography.Text strong>同步方向</Typography.Text>
               <Radio.Group
                 value={direction}
-                onChange={(event) => handleDirectionChange(event.target.value)}
+                onChange={(event) => handleDirectionChange(event.target.value as 'toRemote' | 'toLocal')}
               >
                 <Radio.Button value="toRemote" data-diff-direction="toRemote">
                   以库内为准 → 下发远端
@@ -526,7 +526,7 @@ export default function InconsistentDiffModal({
               value={password}
               placeholder="请输入审核口令（未设置时输入登录口令）"
               data-diff-password
-              onChange={(event) => {
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
                 setPassword(event.target.value);
                 setError(null);
               }}

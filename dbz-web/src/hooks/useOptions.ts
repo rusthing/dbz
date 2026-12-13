@@ -16,7 +16,7 @@ import { useAsync } from './useAsync';
 /** # Kafka 集群（broker）选项集合 */
 export interface BrokerOptions {
   brokers: DbzKafkaBrokerVo[];
-  /** antd Select 选项 */
+  /** 通用 Select 选项 */
   options: { value: Id; label: string }[];
   /** id → Kafka 集群 */
   byId: Map<Id, DbzKafkaBrokerVo>;
@@ -32,6 +32,7 @@ export function useBrokerOptions(): BrokerOptions {
     () => kafkaBrokerApi.list(),
     [],
     [],
+    'dbz-broker-options',
   );
 
   const options = useMemo(
@@ -50,7 +51,7 @@ export function useBrokerOptions(): BrokerOptions {
 /** # 集群选项集合 */
 export interface ClusterOptions {
   clusters: DbzKafkaConnectVo[];
-  /** antd Select 选项 */
+  /** 通用 Select 选项 */
   options: { value: Id; label: string }[];
   /** id → 集群 */
   byId: Map<Id, DbzKafkaConnectVo>;
@@ -66,6 +67,7 @@ export function useClusterOptions(): ClusterOptions {
     () => kafkaConnectApi.list(),
     [],
     [],
+    'dbz-connect-options',
   );
 
   const options = useMemo(
@@ -84,7 +86,7 @@ export function useClusterOptions(): ClusterOptions {
 /** # 上游连接器选项集合 */
 export interface SourceOptions {
   sources: DbzSourceConnectorVo[];
-  /** antd Select 选项 */
+  /** 通用 Select 选项 */
   options: { value: Id; label: string }[];
   /** id → 上游连接器 */
   byId: Map<Id, DbzSourceConnectorVo>;
@@ -100,6 +102,7 @@ export function useSourceOptions(): SourceOptions {
     () => sourceConnectorApi.list(),
     [],
     [],
+    'dbz-source-options',
   );
 
   const options = useMemo(

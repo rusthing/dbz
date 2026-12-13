@@ -6,7 +6,7 @@
  * 并在 sensitiveConfigKeys 里标注，导入后需要人工补回。
  */
 
-import { Alert, App as AntdApp, Radio, Space, Spin } from 'antd';
+import { Alert, App as AntdApp, Radio, Space, Spin } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import { useEffect, useState } from 'react';
 import { kafkaBrokerApi } from '../../api/kafka-broker';

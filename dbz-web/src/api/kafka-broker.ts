@@ -33,8 +33,9 @@ export const kafkaBrokerApi = {
   /** 修改（`saslPassword` 留空表示沿用原密码） */
   modify: (input: DbzKafkaBrokerModifyInput): Promise<DbzKafkaBrokerVo> => apiPut(BASE, input),
 
-  /** 删除（名下有 Connect 记录时系统会拒绝） */
-  remove: (id: Id): Promise<DbzKafkaBrokerVo> => apiDelete(`${BASE}/${id}`),
+  /** 删除（需审核/登录口令 SM3 摘要；名下有 Connect 记录时系统会拒绝） */
+  remove: (id: Id, auditPswd: string): Promise<DbzKafkaBrokerVo> =>
+    apiDelete(`${BASE}/${id}`, undefined, { "X-Audit-Pswd": auditPswd }),
 
   /**
    * 检测连通性

@@ -44,7 +44,7 @@
 
 
 /* 暗色：同一套令牌换一组值，组件代码一行都不用动。
-   值对齐 antd 的 darkAlgorithm（bodyBg #141414、container #1f1f1f、border #424242）。 */
+   值对齐 旧版表格的 darkAlgorithm（bodyBg #141414、container #1f1f1f、border #424242）。 */
 .dbz-federated[data-theme='dark'] {
   --dbz-bg: #141414;
   --dbz-text-1: rgba(255, 255, 255, 0.85);
@@ -78,7 +78,7 @@ body:has(#root.dbz-federated),
 }
 
 .dbz-federated {
-  /* 独立站里 antd 弹层也挂到根节点（见 lib/theme-config.tsx），根节点得是定位祖先 */
+  /* 独立站弹层挂到应用根节点，根节点作为定位祖先 */
   position: relative;
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
@@ -168,7 +168,7 @@ input[type='color']:not(:disabled) {
 /* 侧边栏 */
 .dbz-sider {
   border-right: 1px solid var(--dbz-line);
-  /* 窗口矮时菜单自己滚（与 msg-sider 一致）：否则 antd 的 Menu 会把内容区顶高，
+  /* 窗口矮时菜单自己滚（与 msg-sider 一致）：否则 旧版表格的 Menu 会把内容区顶高，
      `.win-body` 多出几十像素滚动，里面所有 `fixed` 的对话框、遮罩都跟着错位。 */
   overflow-y: auto;
 }
@@ -212,9 +212,9 @@ input[type='color']:not(:disabled) {
 }
 
 /* 顶栏
-   antd 的 .ant-layout-header 带 line-height: 64px，会把标题行撑出 60px 的高度被裁掉，
+   旧版表格的 .dbz-layout-header 带 line-height: 64px，会把标题行撑出 60px 的高度被裁掉，
    这里用双类选择器提高优先级覆盖掉 */
-.ant-layout-header.dbz-header {
+.dbz-layout-header.dbz-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -303,19 +303,19 @@ input[type='color']:not(:disabled) {
   color: var(--dbz-text-3);
 }
 
-/* antd 的 <App> 包装层是 Layout 的直接父级：不给它确定高度，
+/* 旧版表格的 <App> 包装层是 Layout 的直接父级：不给它确定高度，
    Layout 的 height:100% 会退化成内容高度，侧栏跟着内容一起滚。
    联邦窗口的根节点是 .dbz-federated，独立站是 #root，两处都覆盖。 */
-.dbz-federated > .ant-app,
-#root > .ant-app {
+.dbz-federated > .dbz-app,
+#root > .dbz-app {
   height: 100%;
   display: flex;
   flex-direction: column;
 }
 
-/* .ant-app 的直接子级是 Layout：必须 flex 撑高，否则 100% 会退化成内容高度 */
-.dbz-federated > .ant-app > .ant-layout,
-#root > .ant-app > .ant-layout {
+/* .dbz-app 的直接子级是 Layout：必须 flex 撑高，否则 100% 会退化成内容高度 */
+.dbz-federated > .dbz-app > .dbz-layout,
+#root > .dbz-app > .dbz-layout {
   flex: 1;
   min-height: 0;
 }
@@ -333,16 +333,16 @@ input[type='color']:not(:disabled) {
 }
 
 /* 列表页满高：页面根撑满内容区，表格自己滚（规范"列表页满高"） */
-.dbz-content > .ant-card,
-.dbz-page > .ant-card {
+.dbz-content > .dbz-card,
+.dbz-page > .dbz-card {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
-.dbz-content > .ant-card > .ant-card-body,
-.dbz-page > .ant-card > .ant-card-body {
+.dbz-content > .dbz-card > .dbz-card-body,
+.dbz-page > .dbz-card > .dbz-card-body {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -369,8 +369,8 @@ input[type='color']:not(:disabled) {
 }
 
 /* 工具栏里的搜索框可伸缩，其它控件不压缩，保证一行排得下 */
-.dbz-toolbar .ant-input-affix-wrapper,
-.dbz-toolbar .ant-input-search {
+.dbz-toolbar .dbz-input-affix-wrapper,
+.dbz-toolbar .dbz-input-search {
   flex: 0 1 280px;
   min-width: 160px;
 }
@@ -467,7 +467,7 @@ input[type='color']:not(:disabled) {
 }
 
 /* 失败详情图标固定在文字前，文字仍占满剩余宽度并单行省略 */
-.dbz-reason-cell .ant-btn {
+.dbz-reason-cell .dbz-btn {
   flex: none;
 }
 
@@ -503,7 +503,7 @@ input[type='color']:not(:disabled) {
 }
 
 /* 概览页统计卡 */
-.dbz-stat-card .ant-card-body {
+.dbz-stat-card .dbz-card-body {
   padding: 18px 20px;
 }
 
@@ -597,7 +597,7 @@ input[type='color']:not(:disabled) {
   cursor: help;
 }
 
-.dbz-status-hover .ant-tag {
+.dbz-status-hover .dbz-tag {
   cursor: help;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
@@ -646,7 +646,7 @@ input[type='color']:not(:disabled) {
 
 /*
  * 窄屏收尾：
- * - 侧栏由 antd 的 breakpoint 收起，内容区减小留白；
+ * - 侧栏由 旧版表格的 breakpoint 收起，内容区减小留白；
  * - 工具栏里的搜索框独占一行，避免和筛选/按钮挤成一条；
  * - 行内小按钮加高到 40px，手指点得中（粗指针设备再抬到 44px）。
  */
@@ -655,7 +655,7 @@ input[type='color']:not(:disabled) {
     padding: 12px 12px 24px;
   }
 
-  .ant-layout-header.dbz-header {
+  .dbz-layout-header.dbz-header {
     gap: 8px;
     padding: 0 12px;
   }
@@ -671,24 +671,24 @@ input[type='color']:not(:disabled) {
     overflow-x: visible;
   }
 
-  .dbz-toolbar .ant-input-search {
+  .dbz-toolbar .dbz-input-search {
     width: 100% !important;
     flex: 1 1 100%;
   }
 
-  .ant-table-wrapper .ant-table .ant-btn-link {
+  .dbz-table-wrapper .dbz-table .dbz-btn-link {
     min-height: 40px;
     padding: 4px 6px;
   }
 
-  .ant-modal-footer .ant-btn {
+  .dbz-modal-footer .dbz-btn {
     min-height: 40px;
   }
 
 }
 
 @media (pointer: coarse) {
-  .ant-table-wrapper .ant-table .ant-btn-link {
+  .dbz-table-wrapper .dbz-table .dbz-btn-link {
     min-height: 44px;
   }
 }
@@ -784,7 +784,7 @@ input[type='color']:not(:disabled) {
   line-height: 1.5;
 }
 
-.dbz-reset-step .ant-tag {
+.dbz-reset-step .dbz-tag {
   margin-inline-end: 0;
 }
 
@@ -1144,7 +1144,7 @@ input[type='color']:not(:disabled) {
   cursor: pointer;
 }
 
-.dbz-graph-node-status .ant-tag {
+.dbz-graph-node-status .dbz-tag {
   min-width: 78px;
   margin-inline-end: 0;
   padding-inline: 10px;
@@ -1222,11 +1222,11 @@ input[type='color']:not(:disabled) {
 }
 
 /* 删除按钮单独着色，悬停更醒目，与其它动作区分 */
-.dbz-graph-action .ant-btn-dangerous {
+.dbz-graph-action .dbz-btn-dangerous {
   color: var(--dbz-danger);
 }
 
-.dbz-graph-action .ant-btn-dangerous:hover {
+.dbz-graph-action .dbz-btn-dangerous:hover {
   color: var(--dbz-danger);
 }
 
@@ -1234,14 +1234,14 @@ input[type='color']:not(:disabled) {
   display: inline-flex;
 }
 
-.dbz-graph-action .ant-btn {
+.dbz-graph-action .dbz-btn {
   width: 24px;
   height: 22px;
   padding: 0;
   color: var(--dbz-text-3);
 }
 
-.dbz-graph-action .ant-btn:hover {
+.dbz-graph-action .dbz-btn:hover {
   color: var(--dbz-accent);
 }
 
@@ -1494,11 +1494,11 @@ input[type='color']:not(:disabled) {
   gap: 8px;
 }
 
-.dbz-inspector-head .ant-typography {
+.dbz-inspector-head .dbz-typography {
   margin: 0 0 4px;
 }
 
-.dbz-inspector-head .ant-tag {
+.dbz-inspector-head .dbz-tag {
   margin-inline-end: 0;
 }
 
@@ -1558,7 +1558,7 @@ input[type='color']:not(:disabled) {
   overflow: auto;
 }
 
-.dbz-inspector-check-list .ant-tag {
+.dbz-inspector-check-list .dbz-tag {
   max-width: 100%;
   margin-inline-end: 0;
   overflow: hidden;
@@ -1651,7 +1651,7 @@ input[type='color']:not(:disabled) {
   gap: 2px;
 }
 
-.dbz-canvas-search .ant-input-affix-wrapper {
+.dbz-canvas-search .dbz-input-affix-wrapper {
   width: 240px;
 }
 
@@ -1808,7 +1808,7 @@ input[type='color']:not(:disabled) {
   flex-direction: column;
 }
 
-.dbz-delete-error .ant-alert-message {
+.dbz-delete-error .dbz-alert-message {
   word-break: break-all;
 }
 
@@ -1844,7 +1844,7 @@ input[type='color']:not(:disabled) {
   border-radius: 10px;
 }
 
-.dbz-cluster-tabs .ant-tabs-nav {
+.dbz-cluster-tabs .dbz-tabs-nav {
   margin: 0;
 }
 
@@ -1884,7 +1884,7 @@ input[type='color']:not(:disabled) {
   padding: 0 2px;
 }
 
-.dbz-canvas-scope-summary .ant-tag {
+.dbz-canvas-scope-summary .dbz-tag {
   margin-inline-end: 0;
 }
 
@@ -1923,7 +1923,7 @@ input[type='color']:not(:disabled) {
   color: var(--dbz-text-3);
 }
 
-.dbz-transfer-conflict .ant-tag {
+.dbz-transfer-conflict .dbz-tag {
   margin-inline-end: 0;
   align-self: flex-start;
 }
@@ -1934,7 +1934,7 @@ input[type='color']:not(:disabled) {
   gap: 8px;
 }
 
-.dbz-transfer-summary .ant-tag {
+.dbz-transfer-summary .dbz-tag {
   margin-inline-end: 0;
 }
 
@@ -1957,7 +1957,7 @@ input[type='color']:not(:disabled) {
   font-size: 12.5px;
 }
 
-.dbz-transfer-outcome .ant-tag {
+.dbz-transfer-outcome .dbz-tag {
   margin-inline-end: 0;
 }
 
@@ -2044,17 +2044,17 @@ html[data-embed='1'] .dbz-header {
 
 /* ---- 对话框收进窗口 -----------------------------------------------------
    getContainer 把 Modal 挂到 `.dbz-federated` 里，wrap 会撑满窗口内容区；
-   但 antd 默认 `top:100px` + 内容多高就多高，表单长一点就顶出窗口底部，
+   但旧弹窗默认定位与高度策略会让长表单顶出窗口底部，
    页脚（取消 / 确定）根本够不到。这里让 wrap 垂直居中，并给 Modal 设
    上限高度、把滚动条收到 body 里，页头页脚常驻。 */
-.dbz-federated .ant-modal-wrap {
+.dbz-federated .dbz-modal-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px 0;
 }
 
-.dbz-federated .ant-modal {
+.dbz-federated .dbz-modal {
   top: 0;
   max-height: 100%;
   margin: 0;
@@ -2063,7 +2063,7 @@ html[data-embed='1'] .dbz-header {
   flex-direction: column;
 }
 
-.dbz-federated .ant-modal-container {
+.dbz-federated .dbz-modal-container {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2071,12 +2071,12 @@ html[data-embed='1'] .dbz-header {
   overflow: hidden;
 }
 
-.dbz-federated .ant-modal-header,
-.dbz-federated .ant-modal-footer {
+.dbz-federated .dbz-modal-header,
+.dbz-federated .dbz-modal-footer {
   flex: 0 0 auto;
 }
 
-.dbz-federated .ant-modal-body {
+.dbz-federated .dbz-modal-body {
   min-height: 0;
   overflow-y: auto;
 }

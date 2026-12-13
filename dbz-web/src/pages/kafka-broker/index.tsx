@@ -14,9 +14,9 @@ import {
   PlusOutlined,
   ThunderboltOutlined,
   UploadOutlined,
-} from '@ant-design/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tooltip } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+} from '@/components/icons';
+import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tooltip } from '@/components/legacy-ui';
+import type { ColumnsType } from '@/components/table-types';
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import { backupApi } from '../../api/backup';
 import { kafkaBrokerApi } from '../../api/kafka-broker';
@@ -26,6 +26,7 @@ import RestoreClusterModal, {
 } from '../../components/connector-ops/RestoreClusterModal';
 import { backupFileName, downloadJson } from '../control-panel/connect-transfer';
 import EnabledSwitch from '../../components/EnabledSwitch';
+import { useControlledDelete } from '../../components/ControlledDeleteModal';
 import StatusTag from '../../components/StatusTag';
 import type { StatusDetail } from '../../components/StatusTag';
 import {
@@ -86,7 +87,8 @@ export default function KafkaBrokerPage() {
   const restoreFileRef = useRef<HTMLInputElement>(null);
 
   const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
-    usePagedQuery<DbzKafkaBrokerVo>((params) => kafkaBrokerApi.page(params));
+    usePagedQuery<DbzKafkaBrokerVo>((params) => kafkaBrokerApi.page(params), {}, 10, 'dbz-broker-page');
+  const controlledDelete = useControlledDelete(reload);
 
   /** 把草稿翻译成 QueryDto 的查询参数；空值不传，避免变成等值条件 */
   const applyFilters = useCallback(
@@ -130,21 +132,10 @@ export default function KafkaBrokerPage() {
   };
 
   const handleDelete = (record: DbzKafkaBrokerVo) => {
-    modal.confirm({
+    controlledDelete.open({
       title: `删除 Kafka 集群「${record.name}」？`,
-      content: '如果还有集群或连接器记录挂在它上面，删除会被阻止；请先删除或改挂这些记录。',
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: async () => {
-        try {
-          await kafkaBrokerApi.remove(record.id);
-          message.success('删除成功');
-          reload();
-        } catch (reason) {
-          message.error(errorMessage(reason));
-        }
-      },
+      description: '如果还有集群或连接器记录挂在它上面，删除会被阻止；请先删除或改挂这些记录。删除不可恢复，并会记录删除审计。',
+      remove: (auditPswd) => kafkaBrokerApi.remove(record.id, auditPswd),
     });
   };
 
@@ -457,6 +448,7 @@ export default function KafkaBrokerPage() {
         onClose={() => setRestoreRequest(null)}
         onDone={reload}
       />
+      {controlledDelete.dialog}
     </Card>
   );
 }

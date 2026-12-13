@@ -30,7 +30,7 @@ import {
   Spin,
   Tag,
   Typography,
-} from 'antd';
+} from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import { useState } from 'react';
 import { sourceConnectorApi } from '../../api/source-connector';
@@ -173,7 +173,7 @@ export default function SnapshotModal({
     >
       {loading && (
         <Space style={{ padding: '40px 0', width: '100%', justifyContent: 'center' }}>
-          {/* 不用 Spin 的 tip：antd 只在嵌套/全屏模式下才渲染它，裸用时会被忽略 */}
+          {/* 不用 Spin 的 tip：Tip 需单独渲染 */}
           <Spin />
           <Typography.Text type="secondary">
             {channel === 'kafka' ? '正在读取连接器配置…' : '正在读取源库表清单…'}
@@ -287,7 +287,7 @@ export default function SnapshotModal({
               placeholder={isKafka ? '选择表范围' : '选择要快照的表'}
               maxTagCount="responsive"
               value={selected}
-              onChange={(value: string[]) => setSelected(value)}
+              onChange={(value: string[] | undefined) => setSelected(value ?? [])}
               options={preview.dataCollections.map((table) => ({ value: table, label: table }))}
             />
             <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>

@@ -42,8 +42,8 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
   UploadOutlined,
-} from '@ant-design/icons';
-import { Button, Dropdown, Switch, Tag, Tooltip } from 'antd';
+} from '@/components/icons';
+import { Button, Dropdown, Switch, Tag, Tooltip } from '@/components/legacy-ui';
 import {
   memo,
   useCallback,

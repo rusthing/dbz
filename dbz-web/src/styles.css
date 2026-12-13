@@ -1,0 +1,354 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   dbz 控制台 · 设计令牌
+   中性灰纸面 + 纯白面板 + 墨色文字，强调色是深蓝。
+   ID / 时间戳 / URN 一律等宽，便于纵向比对。
+   ========================================================================== */
+@theme {
+  --font-sans:
+    ui-sans-serif, -apple-system, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --color-canvas: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-sunken: #fafbfc;
+  --color-line: #e3e6eb;
+  --color-line-strong: #cbd1da;
+
+  --color-ink: #191c21;
+  --color-ink-soft: #4a505a;
+  --color-muted: #7c828d;
+
+  --color-accent: #1f4f9e;
+  --color-accent-strong: #143a7a;
+  --color-accent-soft: #eaf0fb;
+  /* 实心按钮上的字色：暗色下强调色是浅蓝，白色文字读不出来 */
+  --color-on-accent: #ffffff;
+
+  --color-success: #157a4a;
+  --color-success-soft: #e7f4ec;
+
+  --color-danger: #b3392e;
+  --color-danger-soft: #fbebe9;
+  --color-on-danger: #ffffff;
+
+  --color-warn: #a2670a;
+  --color-warn-soft: #fbf1e0;
+
+  --color-info: #2a5bd7;
+  --color-info-soft: #eaeffd;
+
+  --color-violet: #6344c6;
+  --color-violet-soft: #efeafc;
+
+  /* 层次增强令牌（亮色）：分组淡底 / 层级引导线 / 焦点环 / 行 hover */
+  --color-group-head: #f1f4f9;
+  --color-guide: #d6dbe3;
+  --color-focus: #1f4f9e;
+  --color-row-hover: #eef2f8;
+
+  --radius-panel: 14px;
+
+  --shadow-panel: 0 1px 2px rgb(25 28 33 / 4%), 0 8px 24px -16px rgb(25 28 33 / 18%);
+  --shadow-float: 0 2px 6px rgb(25 28 33 / 6%), 0 24px 48px -24px rgb(25 28 33 / 28%);
+}
+
+@layer base {
+  /* 独立入口才需要撑满 html/body：只有「#root 本身带联邦作用域类」才是独立站。
+     联邦窗口里 html/body 属于 uiam 宿主，这里不能再动它们——否则 adm 的
+     scrollbar-gutter / 底色会覆盖整个桌面。 */
+  html:has(#root.dbz-federated),
+  body:has(#root.dbz-federated),
+  #root.dbz-federated {
+    height: 100%;
+  }
+
+  html:has(#root.dbz-federated) {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    scrollbar-gutter: stable;
+  }
+
+  /* 亮色令牌在应用根节点上再挂一份。
+     七个 Tailwind 应用同处一个文档，各自 @theme 都往 :root 写 `--color-*`，
+     级联后生效的永远是最后注入的那份——窗口里的 accent / canvas 会串成别人的
+     配色。挂在 .dbz-federated 上，窗口内才只有 adm 自己的一套值；暗色覆盖见
+     federation.css（选择器更具体，优先级更高）。 */
+  .dbz-federated {
+    --color-canvas: #f4f5f7;
+    --color-surface: #ffffff;
+    --color-sunken: #fafbfc;
+    --color-line: #e3e6eb;
+    --color-line-strong: #cbd1da;
+
+    --color-ink: #191c21;
+    --color-ink-soft: #4a505a;
+    --color-muted: #7c828d;
+
+    --color-accent: #1f4f9e;
+    --color-accent-strong: #143a7a;
+    --color-accent-soft: #eaf0fb;
+    /* 实心强调按钮上的字色：暗色的强调色是浅蓝，白字读不出来 */
+    --color-on-accent: #ffffff;
+
+    --color-success: #157a4a;
+    --color-success-soft: #e7f4ec;
+
+    --color-danger: #b3392e;
+    --color-danger-soft: #fbebe9;
+    --color-on-danger: #ffffff;
+
+    --color-warn: #a2670a;
+    --color-warn-soft: #fbf1e0;
+
+    --color-info: #2a5bd7;
+    --color-info-soft: #eaeffd;
+
+    --color-violet: #6344c6;
+    --color-violet-soft: #efeafc;
+
+    /* 层次增强令牌（亮色）：联邦窗口内必须自带一份，否则工具类取 :root 的串色值 */
+    --color-group-head: #f1f4f9;
+    --color-guide: #d6dbe3;
+    --color-focus: #1f4f9e;
+    --color-row-hover: #eef2f8;
+
+    --radius-panel: 14px;
+    --shadow-panel: 0 1px 2px rgb(25 28 33 / 4%), 0 8px 24px -16px rgb(25 28 33 / 18%);
+    --shadow-float: 0 2px 6px rgb(25 28 33 / 6%), 0 24px 48px -24px rgb(25 28 33 / 28%);
+
+    /* 高度链兜底：联邦根节点由宿主给定确定高度，独立站 #root 亦有同值；
+       写在 .dbz-federated 上让两种环境共用同一条满高起点。 */
+    height: 100%;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 弹层 Portal 容器：需要 .dbz-federated 命中工具类作用域，自身不生成盒子。 */
+  .adm-overlay-portal {
+    display: contents;
+  }
+
+  .dbz-federated ::selection {
+    /* 用强调色的透明混色：亮色是淡底深字，暗色自动变成深底浅字 */
+    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+    color: var(--color-ink);
+  }
+
+  .dbz-federated :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-focus) 62%, transparent);
+    outline-offset: 2px;
+  }
+
+  .dbz-federated .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+
+  /* 可点击元素统一手型；禁用态统一禁用光标。
+     浏览器对 <button> 默认是 default 而非 pointer，靠各组件逐个加 class 容易遗漏。 */
+  a[href],
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not(:disabled),
+  [role="radio"]:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label:has(> input[type="checkbox"]:not(:disabled)),
+  label:has(> input[type="radio"]:not(:disabled)),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="color"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* 滚动条同时覆盖两种形态：独立站的文档根，以及联邦窗口内的内容区 */
+  html:has(#root.dbz-federated) ::-webkit-scrollbar,
+  .dbz-federated ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  html:has(#root.dbz-federated) ::-webkit-scrollbar-track,
+  .dbz-federated ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  html:has(#root.dbz-federated) ::-webkit-scrollbar-thumb,
+  .dbz-federated ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  html:has(#root.dbz-federated) ::-webkit-scrollbar-thumb:hover,
+  .dbz-federated ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-muted);
+    background-clip: content-box;
+  }
+}
+
+@layer utilities {
+  .hairline {
+    box-shadow: inset 0 -1px 0 var(--color-line);
+  }
+
+  .grid-paper {
+    background-image:
+      radial-gradient(circle at 1px 1px, rgb(25 28 33 / 6%) 1px, transparent 0);
+    background-size: 16px 16px;
+  }
+
+  .animate-rise {
+    animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .animate-slide-left {
+    animation: slide-left 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .animate-fade {
+    animation: fade 0.2s ease-out both;
+  }
+
+  /*
+   * 表格首列固定：横向滚动时身份列（名称 / 编码）始终可见。
+   * 背景必须是不透明的，否则滚动内容会透出来；hover 时同步换成 hover 色。
+   */
+  .col-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: 1px 0 0 var(--color-line);
+  }
+
+  thead .col-sticky {
+    z-index: 2;
+    background: color-mix(in srgb, var(--color-sunken) 60%, var(--color-surface));
+  }
+
+  tr:hover > .col-sticky {
+    background: var(--color-row-hover);
+  }
+
+  /*
+   * 表格末列固定：操作列贴右边；`.col-sticky-right-offset` 给「倒数第二列」用，
+   * right 偏移由内联 style 给出，排在操作列左侧。阴影朝左，暗示它们浮在内容之上。
+   */
+  .col-sticky-right {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: -1px 0 0 var(--color-line);
+  }
+
+  .col-sticky-right-offset {
+    position: sticky;
+    z-index: 1;
+    background: var(--color-surface);
+    box-shadow: -1px 0 0 var(--color-line);
+  }
+
+  thead .col-sticky-right,
+  thead .col-sticky-right-offset {
+    z-index: 2;
+    background: color-mix(in srgb, var(--color-sunken) 60%, var(--color-surface));
+  }
+
+  tr:hover > .col-sticky-right,
+  tr:hover > .col-sticky-right-offset {
+    background: var(--color-row-hover);
+  }
+
+  /*
+   * 表格吸顶表头：列表页卡片内部纵向滚动时表头留在顶部（数据多时尤其需要）。
+   * 层级从低到高：表体单元格(1) → 普通表头(3) → 首列/末列表头(5)。
+   * 首末列是双向 sticky，层级必须压过普通表头，否则横向滚动时会被相邻列盖住；
+   * 因此这里的选择器带上前缀类，故意比 `thead .col-sticky` 多一个类选择器。
+   */
+  .table-head thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--color-sunken);
+  }
+
+  .table-head thead .col-sticky,
+  .table-head thead .col-sticky-right,
+  .table-head thead .col-sticky-right-offset {
+    z-index: 5;
+  }
+
+  /* 实时状态点：current扩散一圈，给「运行中 / 实时」这类指示灯用 */
+  .live-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: currentColor;
+    animation: live 2.4s ease-out infinite;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes live {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

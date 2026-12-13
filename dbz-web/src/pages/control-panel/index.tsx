@@ -33,8 +33,8 @@ import {
   SearchOutlined,
   UpOutlined,
   UploadOutlined,
-} from '@ant-design/icons';
-import { Alert, App as AntdApp, Button, Descriptions, Empty, Input, InputNumber, Segmented, Spin, Switch, Tabs, Tag, Tooltip, Typography } from 'antd';
+} from '@/components/icons';
+import { Alert, App as AntdApp, Button, Descriptions, Empty, Input, InputNumber, Segmented, Spin, Switch, Tabs, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import {
   useCallback,
@@ -403,7 +403,7 @@ function kindLabel(kind: CanvasNodeKind): string {
 export default function ControlPanelPage() {
   const { message, modal } = AntdApp.useApp();
   const navigate = useNavigate();
-  const state: AsyncState<ControlPanelData> = useAsync(loadControlPanel, [], EMPTY_DATA);
+  const state: AsyncState<ControlPanelData> = useAsync(loadControlPanel, [], EMPTY_DATA, 'dbz-control-panel');
 
   /** 图形 / 表格切换：两个视图共用同一份 scopeNodes 和同一套操作回调 */
   const [view, setView] = useState<'graph' | 'table'>('graph');
@@ -1723,7 +1723,7 @@ export default function ControlPanelPage() {
               prefix={<SearchOutlined />}
               placeholder="搜索名称 / topic / connectorName"
               value={searchText}
-              onChange={(event) => handleSearchChange(event.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) => handleSearchChange(event.target.value)}
               onPressEnter={() => stepSearch(1)}
               aria-label="搜索画布节点"
               data-canvas-search
@@ -1893,7 +1893,7 @@ export default function ControlPanelPage() {
 
       {state.loading && !state.data.loadedAt ? (
         <div className="dbz-canvas-loading">
-          {/* 裸用 Spin 的 tip 会被 antd 忽略并告警，文案单独放 */}
+          {/* 裸用 Spin 的 tip 会只渲染转圈并告警，文案单独放 */}
           <Spin />
           <Typography.Text type="secondary">正在读取节点与实时状态…</Typography.Text>
         </div>
@@ -2196,7 +2196,7 @@ export default function ControlPanelPage() {
                 value={deletePassword}
                 placeholder="请输入审核口令（未设置时输入登录口令）"
                 data-delete-password
-                onChange={(event) => {
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
                   setDeletePassword(event.target.value);
                   setDeleteError(null);
                 }}

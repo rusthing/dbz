@@ -1,51 +1,130 @@
-/**
- * # 路由表
- *
- * 登录页在布局外；业务页面统一包在 `RequireAuth` 里，未登录直接跳登录页并带回原地址。
- */
+import { createElement, useEffect, useMemo } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useAuth } from "@/auth/AuthContext";
+import { RequireAuth, RequirePerm } from "@/auth/RequireAuth";
+import { AppShell } from "@/components/layout/AppShell";
+import { Button, EmptyState, Spinner } from "@/components/ui/primitives";
+import { NotFoundPage } from "@/pages/NotFoundPage";
+import { ProfilePage } from "@/pages/ProfilePage";
+import LoginPage from "@/pages/login";
+import {
+  PAGE_COMPONENTS,
+  PAGE_PERMS,
+  isRegisteredComponent,
+} from "@/pages/registry";
+import { isCrossShell } from "@/lib/shell";
+import { reportView } from "@/lib/embed-bridge";
+import { titleOfPath } from "@/federation/title";
+import {
+  DEFAULT_HOME_PATH,
+  LEGACY_PAGE_COMPONENTS,
+  LEGACY_REDIRECTS,
+} from "@/routes";
+import type { AdmMenuContract } from "@/lib/adm-contract";
 
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { RequireAuth } from './auth/AuthContext';
-import { EmbedNavigation } from './lib/embed-bridge';
-import AppLayout from './layouts/AppLayout';
-import ControlPanelPage from './pages/control-panel';
-import DeadLetterPage from './pages/dead-letter';
-import KafkaBrokerPage from './pages/kafka-broker';
-import KafkaConnectPage from './pages/kafka-connect';
-import KafkaConnectorPage from './pages/kafka-connector';
-import LoginPage from './pages/login';
-import SinkConnectorPage from './pages/sink-connector';
-import SourceConnectorPage from './pages/source-connector';
-
-/**
- * 页面路由表：独立访问与联邦入口（MemoryRouter）共用这一份，避免两套路由定义漂移。
- */
-export function AppRoutes() {
+function UnregisteredPage({ menu }: { menu: AdmMenuContract }) {
   return (
-    <Routes>
-      <Route path="login" element={<LoginPage />} />
+    <EmptyState
+      title="页面暂不可用"
+      description={`菜单「${menu.name}」的组件 ${menu.component ?? "(空)"} 尚未登记，请升级前端或核对菜单配置。`}
+    />
+  );
+}
 
-      <Route
-        element={
-          <RequireAuth>
-            <AppLayout />
-          </RequireAuth>
-        }
-      >
-        {/* 控制面板是总视图；四类对象的维护页保留独立入口，旧地址仍重定向避免收藏夹 404 */}
-        <Route index element={<Navigate to="/control-panel" replace />} />
-        <Route path="control-panel" element={<ControlPanelPage />} />
-        <Route path="connector-topology" element={<Navigate to="/control-panel" replace />} />
-        <Route path="control-plane" element={<Navigate to="/control-panel" replace />} />
-        <Route path="kafka-broker" element={<KafkaBrokerPage />} />
-        <Route path="kafka-connect" element={<KafkaConnectPage />} />
-        <Route path="source-connector" element={<SourceConnectorPage />} />
-        <Route path="sink-connector" element={<SinkConnectorPage />} />
-        <Route path="kafka-connector" element={<KafkaConnectorPage />} />
-        <Route path="remote-connector" element={<Navigate to="/kafka-connector" replace />} />
-        <Route path="dead-letter" element={<DeadLetterPage />} />
-        <Route path="*" element={<Navigate to="/control-panel" replace />} />
+function AuthzPendingPage() {
+  return (
+    <div className="flex flex-col items-center gap-3 py-16">
+      <Spinner label="正在加载账号菜单与权限…" />
+    </div>
+  );
+}
+
+function AuthzErrorPage({ message, onRetry }: { message?: string | null; onRetry: () => void }) {
+  return (
+    <EmptyState
+      title="账号权限加载失败"
+      description={message ? `无法读取账号权限信息：${message}` : "页面与菜单暂时不可用。"}
+      action={<Button onClick={onRetry}>重新加载</Button>}
+    />
+  );
+}
+
+function LoginRoute() {
+  const { session } = useAuth();
+  return session ? <Navigate to={DEFAULT_HOME_PATH} replace /> : <LoginPage />;
+}
+
+function EmbedRouteReporter() {
+  const { pathname } = useLocation();
+  const { authz } = useAuth();
+  const title = titleOfPath(pathname, authz?.menus ?? []);
+  useEffect(() => {
+    if (pathname !== "/login") reportView(title, pathname);
+  }, [pathname, title]);
+  return null;
+}
+
+function pageElement(component: string) {
+  const Page = PAGE_COMPONENTS[component];
+  const perm = PAGE_PERMS[component];
+  const page = createElement(Page);
+  return perm ? <RequirePerm perm={perm}>{page}</RequirePerm> : page;
+}
+
+export function AppRoutes() {
+  const { authz, authzError, authzLoading, refreshAuthz } = useAuth();
+  const location = useLocation();
+
+  const menuRoutes = useMemo(() => {
+    const reserved = new Set([
+      ...Object.keys(LEGACY_PAGE_COMPONENTS).map((path) => path.slice(1)),
+      ...Object.keys(LEGACY_REDIRECTS).map((path) => path.slice(1)),
+      "profile",
+    ]);
+    const seen = new Set<string>();
+    return [...(authz?.menus ?? [])]
+      .sort((a, b) => a.treeCode.localeCompare(b.treeCode) || a.id.localeCompare(b.id))
+      .flatMap((menu) => {
+        if (!menu.component || menu.linkType !== 1 || menu.enabled === false) return [];
+        if (isCrossShell(menu)) return [];
+        const path = menu.path.startsWith("/") ? menu.path.slice(1) : menu.path;
+        if (!path || path === "/" || reserved.has(path) || seen.has(path)) return [];
+        seen.add(path);
+        return [{ path, menu }];
+      });
+  }, [authz?.menus]);
+
+  const pending = authzLoading && !authz;
+  const failed = Boolean(authzError) && !authz;
+  const unknown = pending ? (
+    <AuthzPendingPage />
+  ) : failed ? (
+    <AuthzErrorPage message={authzError} onRetry={() => void refreshAuthz()} />
+  ) : (
+    <Navigate to={DEFAULT_HOME_PATH} replace />
+  );
+
+  return (
+    <Routes location={location}>
+      <Route path="login" element={<LoginRoute />} />
+      <Route element={<RequireAuth><AppShell /></RequireAuth>}>
+        <Route index element={<Navigate to={DEFAULT_HOME_PATH} replace />} />
+        <Route path="profile" element={<ProfilePage />} />
+        {Object.entries(LEGACY_PAGE_COMPONENTS).map(([path, component]) => (
+          <Route key={path} path={path.slice(1)} element={pageElement(component)} />
+        ))}
+        {Object.entries(LEGACY_REDIRECTS).map(([path, target]) => (
+          <Route key={path} path={path.slice(1)} element={<Navigate to={target} replace />} />
+        ))}
+        {menuRoutes.map(({ path, menu }) => {
+          if (!isRegisteredComponent(menu.component)) {
+            return <Route key={menu.id} path={path} element={<UnregisteredPage menu={menu} />} />;
+          }
+          return <Route key={menu.id} path={path} element={pageElement(menu.component!)} />;
+        })}
+        <Route path="*" element={unknown} />
       </Route>
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
@@ -53,7 +132,7 @@ export function AppRoutes() {
 export default function App() {
   return (
     <>
-      <EmbedNavigation />
+      <EmbedRouteReporter />
       <AppRoutes />
     </>
   );

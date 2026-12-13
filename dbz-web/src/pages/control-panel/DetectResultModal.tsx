@@ -11,7 +11,7 @@
  * 最近一次结论，且与弹窗说法一致。
  */
 
-import { Alert, Badge, Descriptions, Space, Tag, Typography } from 'antd';
+import { Alert, Badge, Descriptions, Space, Tag, Typography } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import type {
   DbzConnectorDetectItemVo,

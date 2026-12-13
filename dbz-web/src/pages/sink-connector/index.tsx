@@ -12,10 +12,10 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
   WarningOutlined,
-} from '@ant-design/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from 'antd';
+} from '@/components/icons';
+import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from '@/components/legacy-ui';
 import { Drawer } from '../../lib/federated-overlay';
-import type { ColumnsType } from 'antd/es/table';
+import type { ColumnsType } from '@/components/table-types';
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { sinkConnectorApi } from '../../api/sink-connector';
@@ -39,6 +39,7 @@ import {
 } from '../../components/connector-ops/detect';
 import { restartManagedConnector } from '../../components/connector-ops/restart';
 import EnabledSwitch from '../../components/EnabledSwitch';
+import { useControlledDelete } from '../../components/ControlledDeleteModal';
 import StatusTag from '../../components/StatusTag';
 import { connectorRunStatusDic, dicOptions } from '../../dic';
 import { useClusterOptions, useSourceOptions } from '../../hooks/useOptions';
@@ -73,7 +74,8 @@ export default function SinkConnectorPage() {
   const [resetTarget, setResetTarget] = useState<ResetOffsetsTarget | null>(null);
 
   const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
-    usePagedQuery<DbzSinkConnectorVo>((params) => sinkConnectorApi.page(params));
+    usePagedQuery<DbzSinkConnectorVo>((params) => sinkConnectorApi.page(params), {}, 10, 'dbz-sink-page');
+  const controlledDelete = useControlledDelete(reload);
 
   const applyFilters = useCallback(
     (next: FilterDraft) => {
@@ -89,21 +91,10 @@ export default function SinkConnectorPage() {
   );
 
   const handleDelete = (record: DbzSinkConnectorVo) => {
-    modal.confirm({
+    controlledDelete.open({
       title: `删除下游连接器「${record.name}」？`,
-      content: '删除会先从集群注销该连接器，成功后再删除记录；注销失败则本次删除失败。',
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: async () => {
-        try {
-          await sinkConnectorApi.remove(record.id);
-          message.success('删除成功');
-          reload();
-        } catch (reason) {
-          message.error(errorMessage(reason));
-        }
-      },
+      description: '删除会先从集群注销该连接器，成功后再删除记录；注销失败则本次删除失败。删除不可恢复，并会记录删除审计。',
+      remove: (auditPswd) => sinkConnectorApi.remove(record.id, auditPswd),
     });
   };
 
@@ -517,6 +508,7 @@ export default function SinkConnectorPage() {
       >
         <pre className="dbz-json-view">{prettyJson(preview?.connectorConfig)}</pre>
       </Drawer>
+      {controlledDelete.dialog}
     </Card>
   );
 }

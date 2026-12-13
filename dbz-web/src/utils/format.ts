@@ -113,7 +113,7 @@ export function prettyJson(text?: string | null): string {
 /**
  * # 从异常中提取可展示的文案
  *
- * 表单校验失败抛出的是 antd 的 `errorFields` 对象，不应该直接甩给用户看。
+ * 表单校验失败抛出的是 旧表单的 `errorFields` 对象，不应该直接甩给用户看。
  * 已知业务编码 / HTTP 状态额外补一句「怎么办」。
  */
 export function errorMessage(error: unknown): string {

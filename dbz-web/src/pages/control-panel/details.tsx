@@ -4,7 +4,7 @@
  * 页面和详情抽屉共用这一组构造器，保证同一状态在两处的解释口径一致。
  */
 
-import { Tag } from 'antd';
+import { Tag } from '@/components/legacy-ui';
 import type {
   DbzKafkaBrokerVo,
   DbzKafkaConnectVo,

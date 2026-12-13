@@ -9,9 +9,9 @@
  * 从控制面连接器卡片进来时带 `connectorType` / `connectorId`，筛选器会预先选中。
  */
 
-import { Alert, App as AntdApp, Button, Card, Checkbox, Col, DatePicker, Empty, Input, Popover, Row, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App as AntdApp, Button, Card, Checkbox, Col, DatePicker, Empty, Input, Popover, Row, Select, Space, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { Modal, Drawer } from '../../lib/federated-overlay';
-import type { ColumnsType } from 'antd/es/table';
+import type { ColumnsType } from '@/components/table-types';
 import {
   CheckCircleOutlined,
   CheckOutlined,
@@ -26,7 +26,7 @@ import {
   SaveOutlined,
   UndoOutlined,
   WarningOutlined,
-} from '@ant-design/icons';
+} from '@/components/icons';
 import type { Dayjs } from 'dayjs';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -53,6 +53,7 @@ import { useAsync } from '../../hooks/useAsync';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
 import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { AuditPasswordField, verifyAuditPassword } from '../../components/ui/audit-password';
 
 /** 待处理状态：角标与默认筛选都用它 */
 const STATUS_PENDING: DeadLetterStatus = 0;
@@ -190,6 +191,8 @@ export default function DeadLetterPage() {
   const [purging, setPurging] = useState(false);
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [purgeClearTopic, setPurgeClearTopic] = useState(false);
+  const [purgePassword, setPurgePassword] = useState('');
+  const [purgePasswordError, setPurgePasswordError] = useState<string | null>(null);
   const [handledOpen, setHandledOpen] = useState(false);
   const [handledTargets, setHandledTargets] = useState<DbzDeadLetterVo[]>([]);
   const [handledRemark, setHandledRemark] = useState('');
@@ -209,10 +212,10 @@ export default function DeadLetterPage() {
       label: item.name,
       connectorId: item.id,
     }));
-  }, [], []);
+  }, [], [], 'dbz-dead-letter-connectors');
 
   const { data, loading, error, filters, pageNum, pageSize, search, reload, setPageNum, setPageSize } =
-    usePagedQuery<DbzDeadLetterVo>((params) => deadLetterApi.page(params));
+    usePagedQuery<DbzDeadLetterVo>((params) => deadLetterApi.page(params), {}, 10, 'dbz-dead-letter-page');
 
   /** 名称查找：死信只有下游，id 直接对应下游连接器 */
   const nameOf = useCallback(
@@ -260,8 +263,18 @@ export default function DeadLetterPage() {
 
   /** 清理：物理删除索引（沿用工具栏当前的全部筛选条件），可按需连 DLQ topic 一起清 */
   const purgeRecords = async () => {
+    if (!purgePassword) {
+      setPurgePasswordError('请输入审核口令；未设置时使用登录口令');
+      return;
+    }
     setPurging(true);
+    setPurgePasswordError(null);
     try {
+      // purge 是物理删除；后端该接口没有审核头闸门，因此先复用 adm 统一校验。
+      const verified = await verifyAuditPassword(purgePassword);
+      if (verified?.pswdKind === 'login') {
+        message.info('当前账号未设置审核口令，已按登录口令校验通过');
+      }
       await deadLetterApi.purge({
         connectorType: CONNECTOR_TYPE_SINK,
         connectorId: applied.connectorId,
@@ -281,10 +294,11 @@ export default function DeadLetterPage() {
           : '已清理死信索引（DLQ topic 未改动）',
       );
       setPurgeOpen(false);
+      setPurgePassword('');
       setSelectedIds([]);
       reload();
     } catch (reason) {
-      message.error(errorMessage(reason));
+      setPurgePasswordError(errorMessage(reason));
     } finally {
       setPurging(false);
     }
@@ -948,6 +962,8 @@ export default function DeadLetterPage() {
         <Button
           onClick={() => {
             setPurgeClearTopic(false);
+            setPurgePassword('');
+            setPurgePasswordError(null);
             setPurgeOpen(true);
           }}
         >
@@ -1319,10 +1335,10 @@ export default function DeadLetterPage() {
       <Modal
         title="清理死信"
         open={purgeOpen}
-        okText="确认清理"
-        okButtonProps={{ danger: true, loading: purging }}
+        okText="校验口令并清理"
+        okButtonProps={{ danger: true, loading: purging, disabled: !purgePassword }}
         onOk={() => void purgeRecords()}
-        onCancel={() => setPurgeOpen(false)}
+        onCancel={() => { if (!purging) setPurgeOpen(false); }}
       >
         <Alert
           type="error"
@@ -1346,6 +1362,15 @@ export default function DeadLetterPage() {
           勾选后报文被物理删除，之后无法再重投。Kafka 只能按分区前缀截断，这一步是整个
           topic 生效、不受上面的筛选条件限制。
         </Typography.Paragraph>
+        <div style={{ marginTop: 12 }}>
+          <AuditPasswordField
+            id="dead-letter-purge-password"
+            value={purgePassword}
+            onChange={(value) => { setPurgePassword(value); setPurgePasswordError(null); }}
+            error={purgePasswordError ?? undefined}
+            disabled={purging}
+          />
+        </div>
       </Modal>
     </Card>
   );

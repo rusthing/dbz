@@ -1,0 +1,12 @@
+{
+  "app": "dbz",
+  "components": [
+    "control-panel",
+    "dead-letter",
+    "kafka-broker",
+    "kafka-connect",
+    "kafka-connector",
+    "sink-connector",
+    "source-connector"
+  ]
+}

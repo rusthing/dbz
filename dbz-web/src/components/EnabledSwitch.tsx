@@ -14,7 +14,7 @@
  * 开关先按点击后的状态翻过去（列表刷新回来有肉眼可见的延迟），失败了再退回原状。
  */
 
-import { App as AntdApp, Switch } from 'antd';
+import { App as AntdApp, Switch } from '@/components/legacy-ui';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../utils/format';
 

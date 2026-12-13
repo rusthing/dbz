@@ -1,8 +1,8 @@
 /**
  * SM3 摘要（纯 TypeScript，无第三方依赖）。
  *
- * 登录与删除二次确认都要求 `loginPswd = SM3(明文)` 的 64 位小写十六进制，
- * 口令不能在网络上以明文传输。这里只实现单向摘要，足够登录与口令校验使用。
+ * 登录接口要求 `loginPswd = SM3(明文)` 的 64 位小写十六进制，密码不能在网络上
+ * 以明文传输。这里只实现单向摘要，足够登录与新增用户时使用。
  *
  * 参考：GB/T 32905-2016。
  */
@@ -36,9 +36,7 @@ function compress(v: number[], block: Uint8Array): void {
     w[i] = ((block[o] << 24) | (block[o + 1] << 16) | (block[o + 2] << 8) | block[o + 3]) >>> 0;
   }
   for (let j = 16; j < 68; j += 1) {
-    w[j] =
-      (p1((w[j - 16] ^ w[j - 9] ^ rotl(w[j - 3], 15)) >>> 0) ^ rotl(w[j - 13], 7) ^ w[j - 6]) >>>
-      0;
+    w[j] = (p1((w[j - 16] ^ w[j - 9] ^ rotl(w[j - 3], 15)) >>> 0) ^ rotl(w[j - 13], 7) ^ w[j - 6]) >>> 0;
   }
 
   const wp = new Uint32Array(64);
@@ -106,5 +104,5 @@ export function sm3(input: string): string {
     compress(v, padded.subarray(offset, offset + 64));
   }
 
-  return v.map((word) => word.toString(16).padStart(8, '0')).join('');
+  return v.map((word) => word.toString(16).padStart(8, "0")).join("");
 }

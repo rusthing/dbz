@@ -31,8 +31,9 @@ export const sourceConnectorApi = {
   /** 修改 */
   modify: (input: DbzSourceConnectorModifyInput): Promise<DbzSourceConnectorVo> => apiPut(BASE, input),
 
-  /** 删除 */
-  remove: (id: Id): Promise<DbzSourceConnectorVo> => apiDelete(`${BASE}/${id}`),
+  /** 删除（需审核/登录口令 SM3 摘要） */
+  remove: (id: Id, auditPswd: string): Promise<DbzSourceConnectorVo> =>
+    apiDelete(`${BASE}/${id}`, undefined, { "X-Audit-Pswd": auditPswd }),
 
   /**
    * 预检「再同步」：列出这次会快照哪些表（只读，不写信号）

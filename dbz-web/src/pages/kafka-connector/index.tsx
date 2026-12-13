@@ -11,9 +11,9 @@
  * 新建连接器前可以先在这里核对。
  */
 
-import { ReloadOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Empty, Select, Tabs, Tag, Typography } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
+import { ReloadOutlined } from '@/components/icons';
+import { Alert, Button, Card, Empty, Select, Tabs, Tag, Typography } from '@/components/legacy-ui';
+import type { ColumnsType } from '@/components/table-types';
 import { useSearchParams } from 'react-router-dom';
 import { kafkaConnectorApi } from '../../api/kafka-connector';
 import type {
@@ -144,6 +144,7 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
     () => kafkaConnectorApi.list(kafkaConnectId),
     [kafkaConnectId],
     [],
+    'dbz-kafka-connectors',
   );
 
   /** 这里是集群全量（不分页），列头排序在本地做 */
@@ -300,6 +301,7 @@ function PluginsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
     () => kafkaConnectorApi.plugins(kafkaConnectId),
     [kafkaConnectId],
     [],
+    'dbz-kafka-plugins',
   );
 
   const columns: ColumnsType<KafkaConnectorPluginVo> = [

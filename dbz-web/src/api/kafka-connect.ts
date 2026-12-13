@@ -30,8 +30,9 @@ export const kafkaConnectApi = {
   /** 修改 */
   modify: (input: DbzKafkaConnectModifyInput): Promise<DbzKafkaConnectVo> => apiPut(BASE, input),
 
-  /** 删除（名下仍有连接器时系统会拒绝） */
-  remove: (id: Id): Promise<DbzKafkaConnectVo> => apiDelete(`${BASE}/${id}`),
+  /** 删除（需审核/登录口令 SM3 摘要；名下仍有连接器时系统会拒绝） */
+  remove: (id: Id, auditPswd: string): Promise<DbzKafkaConnectVo> =>
+    apiDelete(`${BASE}/${id}`, undefined, { "X-Audit-Pswd": auditPswd }),
 
   /**
    * 探测 Connect 自身健康状态（只读，不回写库内 run_status）
