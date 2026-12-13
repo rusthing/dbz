@@ -162,7 +162,7 @@ export interface CrudTabsDef {
  * 行操作能拿到的能力。`openCreate` 用于树形实体「在此节点下添加子节点」：
  * 传入预填值后直接打开新建表单，不必先点新建、再逐个手选父节点与所属应用/分组。
  */
-export interface CrudRowHelpers {
+export interface CrudRowHelpers<T = unknown> {
   reload: () => void;
   /** 打开新建表单；`values` 覆盖默认值，`note` 显示在弹窗说明里。 */
   openCreate: (values?: FormValues, note?: string) => void;
@@ -170,6 +170,11 @@ export interface CrudRowHelpers {
   setFilter: (name: string, value: CrudFilterValue) => void;
   /** 切换左侧分组栏，例如「添加子级」时先切到父节点所属应用。 */
   setScope: (value: string | null) => void;
+  /**
+   * 触发内置删除流程（审核口令预检 + 确认弹窗）。页面若把删除收进自定义
+   * 「更多操作」菜单并把 canDelete 设为 false，就用它接住删除动作。
+   */
+  remove: (row: T) => Promise<void>;
   canCreate: boolean;
 }
 
@@ -200,7 +205,7 @@ interface CrudPageProps<T extends { id: string }> {
    * 表单本体已提交完成；这里失败不应把用户挡在已关闭的弹窗里，调用方自行提示。
    */
   afterCreate?: (values: FormValues, created: T) => void | Promise<void>;
-  rowActions?: (row: T, helpers: CrudRowHelpers) => ReactNode;
+  rowActions?: (row: T, helpers: CrudRowHelpers<T>) => ReactNode;
   emptyDescription?: string;
   /**
    * 左侧分组栏：菜单按应用、权限按权限分组……
@@ -1810,6 +1815,7 @@ export function CrudPage<T extends { id: string }>({
                               openCreate,
                               setFilter: updateFilter,
                               setScope: selectScope,
+                              remove,
                               canCreate,
                             })}
                             {canEdit && (
