@@ -39,7 +39,7 @@
     "src/lib/adm-contract.ts": "be9a51ef9220772436a6d68bfb609dda6351f6255a35c62e1bd16d7bb8895dd4",
     "src/lib/app-config.ts": "80d0b91c22ef2f3e27bf88c1f046e636aaf07e08dfab3cfb7bd93e1cd2a40eb2",
     "src/lib/api-types.ts": "13461d11326d3348ce581205c77aff84ce1e566ec4859d0387c3804aa981f7d6",
-    "src/lib/auth-core.ts": "e7b7434ec3fe5b3b4141c9f3f659862e8c710a79d8fe4dac83160b1c18b1194b",
+    "src/lib/auth-core.ts": "427f419b1d238549a3e2822eab8edab7e411e2cfd0c8d5b5a8f6d35eb9863d86",
     "src/lib/auth-storage.ts": "4eb7b8f5b0de150732630dfb2e12c6f180d3dda901bf7bbe3091e5074eddaaf2",
     "src/lib/avatar.ts": "00277ccb05aa06490d1855d184d2036e822968b57238a326c137dec8c921ea54",
     "src/lib/crud-api.ts": "814479502e860f052b61ad398f3ba4b201612dbd25c21a1d5f7a1e44445c4523",

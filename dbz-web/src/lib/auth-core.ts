@@ -321,6 +321,8 @@ export function loginErrorText(error: Ro<unknown>): string {
       return "账号已被禁用";
     case "ADM00004":
       return "账号已过期";
+    case "ADM00012":
+      return "当前同时在线人数已达上限，请稍后再试";
     default:
       return error.msg || "登录失败";
   }

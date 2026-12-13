@@ -12,35 +12,8 @@
 }
 
 .dbz-federated[data-theme='dark'] {
-  /* 新 AppShell/kit 使用 --color-*；旧领域样式继续使用 --dbz-*。
-     两套令牌必须同时变暗，否则会出现根底色已变、侧栏/卡片仍为亮色。 */
-  --color-canvas: #141414;
-  --color-surface: #1f1f1f;
-  --color-sunken: #262626;
-  --color-line: #303030;
-  --color-line-strong: #424242;
-  --color-ink: rgba(255, 255, 255, 0.85);
-  --color-ink-soft: rgba(255, 255, 255, 0.65);
-  --color-muted: rgba(255, 255, 255, 0.45);
-  --color-accent: #4096ff;
-  --color-accent-strong: #7db5ff;
-  --color-accent-soft: #111a2c;
-  --color-on-accent: #071321;
-  --color-success: #5fdc96;
-  --color-success-soft: #17392a;
-  --color-danger: #ff7875;
-  --color-danger-soft: #43211e;
-  --color-on-danger: #2a1210;
-  --color-warn: #d89614;
-  --color-warn-soft: #2b2111;
-  --color-info: #7db5ff;
-  --color-info-soft: #1d2b4a;
-  --color-violet: #c084fc;
-  --color-violet-soft: #2c2447;
-  --color-group-head: #262626;
-  --color-guide: #424242;
-  --color-focus: #4096ff;
-  --color-row-hover: #2a2a2a;
+  /* --color-* 暗色令牌与旧 --dbz-* 一起定义在 styles/global.css，
+     独立站、旧 embed 与联邦入口共用，避免只在部分入口生效。 */
   color-scheme: dark;
 }
 
