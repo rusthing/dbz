@@ -514,11 +514,20 @@ export default function ControlPanelPage() {
   /** 导入成功后要切过去的集群名；等刷新到这条记录再切 tab */
   const [pendingImportedBroker, setPendingImportedBroker] = useState<string | null>(null);
 
-  /** 轻量刷新：只合并状态与死信计数，保留实时明细与选中态 */
+  const lightRefreshSeq = useRef(0);
+
+  /** 轻量刷新：只允许最新一轮合并状态，避免慢的旧轮询覆盖较新结果 */
   const refreshLight = useCallback(async () => {
+    const requestId = ++lightRefreshSeq.current;
     const next = await loadLightStatus();
-    state.setData((previous) => ({ ...previous, ...next, loadedAt: Date.now() }));
+    if (requestId === lightRefreshSeq.current) {
+      state.setData((previous) => ({ ...previous, ...next, loadedAt: Date.now() }));
+    }
   }, [state.setData]);
+
+  useEffect(() => () => {
+    lightRefreshSeq.current += 1;
+  }, []);
 
   /** 进入页面触发一次状态回写；失败不阻塞渲染，沿用库内最后已知状态 */
   useEffect(() => {
