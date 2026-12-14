@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { RequireAuth, RequirePerm } from "@/auth/RequireAuth";
 import { AppShell } from "@/components/layout/AppShell";
+import { useScopedAppMenus } from "@/components/layout/use-shell-apps";
 import { Button, EmptyState, Spinner } from "@/components/ui/primitives";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { ProfilePage } from "@/pages/ProfilePage";
@@ -57,7 +58,8 @@ function LoginRoute() {
 function EmbedRouteReporter() {
   const { pathname } = useLocation();
   const { authz } = useAuth();
-  const title = titleOfPath(pathname, authz?.menus ?? []);
+  const { menus: scopedMenus } = useScopedAppMenus(authz?.menus, authz?.ephemeral === true);
+  const title = titleOfPath(pathname, scopedMenus);
   useEffect(() => {
     if (pathname !== "/login") reportView(title, pathname);
   }, [pathname, title]);
@@ -73,6 +75,12 @@ function pageElement(component: string) {
 
 export function AppRoutes() {
   const { authz, authzError, authzLoading, refreshAuthz } = useAuth();
+  const {
+    menus: scopedMenus,
+    pending: appsPending,
+    error: appsError,
+    retry: retryApps,
+  } = useScopedAppMenus(authz?.menus, authz?.ephemeral === true);
   const location = useLocation();
 
   const menuRoutes = useMemo(() => {
@@ -82,7 +90,7 @@ export function AppRoutes() {
       "profile",
     ]);
     const seen = new Set<string>();
-    return [...(authz?.menus ?? [])]
+    return [...(scopedMenus)]
       .sort((a, b) => a.treeCode.localeCompare(b.treeCode) || a.id.localeCompare(b.id))
       .flatMap((menu) => {
         if (!menu.component || menu.linkType !== 1 || menu.enabled === false) return [];
@@ -92,23 +100,29 @@ export function AppRoutes() {
         seen.add(path);
         return [{ path, menu }];
       });
-  }, [authz?.menus]);
+  }, [scopedMenus]);
 
-  const pending = authzLoading && !authz;
-  const failed = Boolean(authzError) && !authz;
+  const pending = (authzLoading && !authz) || appsPending;
+  const failed = (Boolean(authzError) && !authz) || Boolean(appsError);
+  const scopeErrorMessage = appsError instanceof Error ? appsError.message : authzError;
+  const retryScope = () => { if (appsError) retryApps(); else void refreshAuthz(); };
   const unknown = pending ? (
     <AuthzPendingPage />
   ) : failed ? (
-    <AuthzErrorPage message={authzError} onRetry={() => void refreshAuthz()} />
+    <AuthzErrorPage message={scopeErrorMessage} onRetry={retryScope} />
   ) : (
     <Navigate to={DEFAULT_HOME_PATH} replace />
   );
 
+
+  // 目录未就绪/失败时，静态业务路由和权限门也不能抢先渲染。
+  if (appsPending) return <AuthzPendingPage />;
+  if (appsError) return <AuthzErrorPage message={scopeErrorMessage} onRetry={retryScope} />;
   return (
     <Routes location={location}>
       <Route path="login" element={<LoginRoute />} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
-        <Route index element={<Navigate to={DEFAULT_HOME_PATH} replace />} />
+        <Route index element={unknown} />
         <Route path="profile" element={<ProfilePage />} />
         {Object.entries(LEGACY_PAGE_COMPONENTS).map(([path, component]) => (
           <Route key={path} path={path.slice(1)} element={pageElement(component)} />

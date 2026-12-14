@@ -6,12 +6,11 @@ import {
   buildNavSections,
   findNavTrail,
   groupNodeIds,
-  scopeMenusToApp,
   sectionNodes,
 } from "@/components/layout/nav";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import type { NavNode, NavSection } from "@/components/layout/nav";
-import { useShellApps } from "./use-shell-apps";
+import { useScopedAppMenus, useShellApps } from "./use-shell-apps";
 import { appConfig } from "@/app.config";
 import { shellKind } from "@/lib/shell";
 import { cn } from "@/lib/utils";
@@ -409,15 +408,10 @@ export function AppShell() {
   // /auth/me 下发的是当前账号有权看到的全部菜单（平台管理员能拿到十几个应用），
   // 本壳只显示自己应用那棵，否则 overview 等重名组件会把别的应用入口带进侧栏。
   const appsQuery = useShellApps(Boolean(authz?.menus?.length));
-  const selfApp = appsQuery.data?.find((app) => app.code === appConfig.code);
-  // 内置 ephemeral 菜单的 appId 就是本端 code；目录尚未返回/失败时用它兜底，
-  // 但不能按 code 过滤真实数据库的雪花 appId。
-  const scopedMenus = useMemo(() => {
-    const menus = authz?.menus ?? [];
-    if (selfApp) return scopeMenusToApp(menus, selfApp.id);
-    if (authz?.ephemeral && menus.every((menu) => menu.appId === appConfig.code)) return menus;
-    return menus;
-  }, [authz?.menus, authz?.ephemeral, selfApp]);
+  const { navigationMenus: scopedMenus } = useScopedAppMenus(
+    authz?.menus,
+    authz?.ephemeral === true,
+  );
   const sections = useMemo(
     () => buildNavSections(scopedMenus, appsQuery.data ?? []),
     [scopedMenus, appsQuery.data],
@@ -786,7 +780,13 @@ export function AppShell() {
         </footer>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} brand={appConfig.commandBrand} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        brand={appConfig.commandBrand}
+        // adm 是多应用管理与路由宿主，命令面板保留跨应用跳转；业务壳只传本应用菜单。
+        menus={appConfig.code === "adm" ? authz?.menus ?? [] : scopedMenus}
+      />
     </div>
   );
 }

@@ -38,10 +38,21 @@ export const admAuthApi = {
     }),
 };
 
-/** 侧栏/路由只取应用目录；管理页的完整 CRUD 仍由各仓自己的业务 API 提供。 */
+/**
+ * 侧栏/路由取当前用户可见的应用目录。
+ *
+ * `/app/list` 是应用管理 CRUD，需要 GET:/adm/app/list；普通业务账号未必有该权限。
+ * `/app/directory` 在认证白名单内按当前用户菜单/授权范围返回，并带 appId，
+ * 适合所有联邦外壳定位自身应用。管理页的完整 CRUD 仍走各仓自己的业务 API。
+ */
 export async function listActiveAppOptions(): Promise<AdmAppOption[]> {
-  const rows = await admRequest<AdmAppOption[]>("/app/list?_orderBy=sort_order:asc");
-  return rows ?? [];
+  const rows = await admRequest<Array<AdmAppOption & { appId?: string }>>(
+    "/app/directory?clientType=1",
+  );
+  return (rows ?? [])
+    .map((app) => ({ ...app, id: app.appId ?? app.id, enabled: true }))
+    .filter((app) => Boolean(app.id))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 /** 当前账号资料；只能按当前 session 的 userId 读取。 */

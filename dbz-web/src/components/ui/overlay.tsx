@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { appConfig } from "@/app.config";
 import { Button } from "@/components/ui/primitives";
 import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
+import { AuditPasswordField, verifyAuditPassword } from "@/components/ui/audit-password";
 
 /**
  * Portal 宿主：vite-plugin-scope-utilities 把 Tailwind 工具类收进了
@@ -522,6 +523,8 @@ export interface ConfirmOptions {
   cancelText?: string;
   /** 破坏性操作用 danger，普通确认用 primary */
   tone?: "danger" | "primary";
+  /** 高危操作：点击确认后先校验审核口令，通过才关闭并 resolve(true)。 */
+  audit?: boolean;
 }
 
 interface PendingConfirm extends ConfirmOptions {
@@ -541,6 +544,9 @@ const ConfirmContext = createContext<ConfirmFn | null>(null);
  */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PendingConfirm | null>(null);
+  const [auditPassword, setAuditPassword] = useState("");
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const pendingRef = useRef<PendingConfirm | null>(null);
 
   const confirm = useCallback<ConfirmFn>((options) => {
@@ -548,6 +554,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       pendingRef.current?.resolve(false);
       const next: PendingConfirm = { ...options, resolve };
       pendingRef.current = next;
+      setAuditPassword("");
+      setAuditError(null);
+      setVerifying(false);
       setState(next);
     });
   }, []);
@@ -561,10 +570,40 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   // Provider 卸载（例如整页刷新前的路由切换）时也要结算，别让调用方挂住。
   useEffect(() => {
-    return () => pendingRef.current?.resolve(false);
+    return () => {
+      const current = pendingRef.current;
+      pendingRef.current = null;
+      current?.resolve(false);
+    };
   }, []);
 
-  const onClose = useCallback(() => settle(false), [settle]);
+  const onClose = useCallback(() => {
+    if (!verifying) settle(false);
+  }, [settle, verifying]);
+
+  const onConfirm = useCallback(async () => {
+    const current = pendingRef.current;
+    if (!current || verifying) return;
+    if (!current.audit) {
+      settle(true);
+      return;
+    }
+    setVerifying(true);
+    setAuditError(null);
+    try {
+      await verifyAuditPassword(auditPassword);
+      // 校验途中可能已被新的 confirm() 替换；过期请求不能关闭或确认新弹窗。
+      if (pendingRef.current !== current) return;
+      settle(true);
+    } catch (error) {
+      if (pendingRef.current === current) {
+        setAuditError(error instanceof Error ? error.message : "审核口令校验失败");
+      }
+    } finally {
+      if (pendingRef.current === current) setVerifying(false);
+    }
+  }, [verifying, auditPassword, settle]);
+
   const description = typeof state?.description === "string" ? state.description : undefined;
 
   return (
@@ -580,19 +619,35 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         dismissable={false}
         footer={
           <>
-            <Button variant="ghost" onClick={onClose}>
+            <Button variant="ghost" onClick={onClose} disabled={verifying}>
               {state?.cancelText ?? "取消"}
             </Button>
             <Button
               variant={state?.tone === "danger" ? "danger" : "primary"}
-              onClick={() => settle(true)}
+              loading={verifying}
+              disabled={verifying || (state?.audit === true && !auditPassword.trim())}
+              onClick={() => void onConfirm()}
             >
-              {state?.confirmText ?? "确定"}
+              {verifying ? "校验中…" : state?.confirmText ?? "确定"}
             </Button>
           </>
         }
       >
         {typeof state?.description !== "string" ? (state?.description ?? null) : null}
+        {state?.audit ? (
+          <div className="mt-3">
+            <AuditPasswordField
+              value={auditPassword}
+              onChange={(value) => {
+                setAuditPassword(value);
+                if (auditError) setAuditError(null);
+              }}
+              error={auditError ?? undefined}
+              disabled={verifying}
+              autoFocus
+            />
+          </div>
+        ) : null}
       </DialogFrame>
     </ConfirmContext.Provider>
   );

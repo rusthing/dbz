@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ExternalLink, RotateCw, Search } from "lucide-react";
-import { useAuth } from "@/auth/AuthContext";
+import type { AdmMenuContract } from "@/lib/adm-contract";
 import { buildNavTree, flattenNav, pruneNav } from "@/components/layout/nav";
 import { overlayPortalTarget, useBodyScrollLock, useToast } from "@/components/ui/overlay";
 import { openJump } from "@/lib/shell";
@@ -34,6 +34,7 @@ export function CommandPalette({
   actions = [],
   brand = "命令面板",
   refresh = true,
+  menus: scopedMenus,
 }: {
   open: boolean;
   onClose: () => void;
@@ -43,6 +44,8 @@ export function CommandPalette({
   brand?: string;
   /** 是否提供「刷新全部数据」内置动作 */
   refresh?: boolean;
+  /** 调用方按本应用收敛后的菜单；缺省仅用于兼容独立调用，不应传全量 authz.menus。 */
+  menus?: AdmMenuContract[];
 }) {
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
@@ -50,10 +53,9 @@ export function CommandPalette({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { authz } = useAuth();
   useBodyScrollLock(open);
 
-  const menus = authz?.menus ?? [];
+  const menus = scopedMenus ?? [];
 
   /** 站内可跳转的菜单项：外链 / 未登记组件 / 跨壳引用都不进面板的这一组 */
   const navActions = useMemo<PaletteAction[]>(() => {

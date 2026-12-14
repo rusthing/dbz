@@ -49,6 +49,11 @@ function checkDependencies(target) {
   if (!existsSync(pkgPath)) return [`缺少 package.json：${pkgPath}`];
   const pkg = readJson(pkgPath);
   const problems = [];
+  if (!manifest.packageManager) {
+    problems.push("frontend-kit.json 缺少 packageManager 基线");
+  } else if (pkg.packageManager !== manifest.packageManager) {
+    problems.push(`packageManager=${pkg.packageManager ?? "缺失"}（应为 ${manifest.packageManager}）`);
+  }
   for (const [section, required] of [
     ["dependencies", manifest.dependencies],
     ["devDependencies", manifest.devDependencies],

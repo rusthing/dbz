@@ -5,6 +5,7 @@ import { AppRoutes } from "@/App";
 import "@/auth/session";
 import "@/app-navigation";
 import { AuthProvider, useAuth } from "@/auth/AuthContext";
+import { useScopedAppMenus } from "@/components/layout/use-shell-apps";
 import { ConfirmProvider, ToastProvider, setOverlayPortalHost } from "@/components/ui/overlay";
 import { createQueryClient } from "@/lib/query-client";
 import { markFederated } from "@/lib/shell";
@@ -25,7 +26,8 @@ markFederated();
 function RouteReporter({ onRoute }: { onRoute?: DbzFederatedProps["onRoute"] }) {
   const { pathname } = useLocation();
   const { authz } = useAuth();
-  const title = titleOfPath(pathname, authz?.menus ?? []);
+  const { menus: scopedMenus } = useScopedAppMenus(authz?.menus, authz?.ephemeral === true);
+  const title = titleOfPath(pathname, scopedMenus);
   useEffect(() => {
     if (pathname === "/login") return;
     onRoute?.(pathname, title);
