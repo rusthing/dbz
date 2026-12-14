@@ -6,7 +6,7 @@
     "src/auth/RequireAuth.tsx": "a9247b1392ae345b8e659a5c7bf32febc18cabbea139012b0a3482ad139843e5",
     "src/auth/perm.ts": "83f559f967d1d0beeef6f7e1b92b13fc89c31534074221726826ff6b33d6b71f",
     "src/auth/perm.test.ts": "384f89f957d395c1db2326cddb017e7b1bd320055f1abc121a00c9e9e1b72d65",
-    "src/components/crud/CrudPage.tsx": "e8848ee44fb7539c708910aa2a3b945e597663badbd1cb19fd2769ae4ac65bbb",
+    "src/components/crud/CrudPage.tsx": "7edbb2d388a64fdb08f75afb86b2acb7d72513e9f9682a11506f3eaf9d00474e",
     "src/components/crud/cells.tsx": "345e12ef0d714a5e552cade454ffd8e44dee6fb6e4078a4ba6c553e9a4b6a158",
     "src/components/crud/cells.test.ts": "d80dc8b2b7568da1a24b1f1deee4cef8527d4687f5b684e643c94161d1c0154c",
     "src/components/crud/column-sort.ts": "250db6b71e365ec659d0d434f48eca1d965c537c29c7191374900bd5f7cd6a24",

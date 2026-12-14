@@ -1524,51 +1524,7 @@ export function CrudPage<T extends { id: string }>({
             </div>
           </div>
 
-          {query.isLoading ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
-              <LoadingBlock />
-            </div>
-          ) : query.isError ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
-              <ErrorBlock
-                title="列表加载失败"
-                error={
-                  query.error instanceof Error
-                    ? query.error
-                    : new Error("操作没有成功，也没有给出原因；请确认登录是否已过期，稍后再试。")
-                }
-                onRetry={() => void query.refetch()}
-              />
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
-              <EmptyState
-                title={hasActiveFilters || activeScopeLabel ? "没有匹配的记录" : "暂无数据"}
-                description={
-                  hasActiveFilters
-                    ? [
-                        appliedKeyword ? `关键字「${appliedKeyword}」` : null,
-                        hasActiveFilterValues(filters, filterValues) ? "当前筛选条件" : null,
-                        activeScopeLabel ? `分组「${activeScopeLabel}」` : null,
-                      ]
-                        .filter(Boolean)
-                        .join("与") + "下没有记录；可清空关键字、重置筛选或切换到「全部」。"
-                    : activeScopeLabel
-                      ? `分组「${activeScopeLabel}」下还没有记录；可以切到「全部」查看其它分组，或在这里直接新建。`
-                      : emptyDescription ??
-                        "暂时没有查到记录。可能数据还没产生，也可能你的账号没有查看这类数据的权限。"
-                }
-                action={
-                  activeScopeLabel ? (
-                    <Button variant="secondary" onClick={() => selectScope(null)}>
-                      查看全部分组
-                    </Button>
-                  ) : undefined
-                }
-              />
-            </div>
-          ) : (
-            <div className="min-h-0 flex-1 overflow-auto">
+          <div className="min-h-0 flex-1 overflow-auto">
               <table aria-label={`${title}列表`} className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
                 <thead>
                   <tr className="bg-sunken">
@@ -1717,7 +1673,55 @@ export function CrudPage<T extends { id: string }>({
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleRows.map((row) => (
+                  {query.isLoading || query.isError || rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={Number(showSortColumn) + dataColumns.length + toggleColumns.length + Number(showActions)}
+                        className="border-b border-line px-3 py-2"
+                      >
+                        <div className="flex min-h-[240px] items-center justify-center">
+                          {query.isLoading ? (
+                            <LoadingBlock />
+                          ) : query.isError ? (
+                            <ErrorBlock
+                              title="列表加载失败"
+                              error={
+                                query.error instanceof Error
+                                  ? query.error
+                                  : new Error("操作没有成功，也没有给出原因；请确认登录是否已过期，稍后再试。")
+                              }
+                              onRetry={() => void query.refetch()}
+                            />
+                          ) : (
+                            <EmptyState
+                              title={hasActiveFilters || activeScopeLabel ? "没有匹配的记录" : "暂无数据"}
+                              description={
+                                hasActiveFilters
+                                  ? [
+                                      appliedKeyword ? `关键字「${appliedKeyword}」` : null,
+                                      hasActiveFilterValues(filters, filterValues) ? "当前筛选条件" : null,
+                                      activeScopeLabel ? `分组「${activeScopeLabel}」` : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join("与") + "下没有记录；可清空关键字、重置筛选或切换到「全部」。"
+                                  : activeScopeLabel
+                                    ? `分组「${activeScopeLabel}」下还没有记录；可以切到「全部」查看其它分组，或在这里直接新建。`
+                                    : emptyDescription ??
+                                      "暂时没有查到记录。可能数据还没产生，也可能你的账号没有查看这类数据的权限。"
+                              }
+                              action={
+                                activeScopeLabel ? (
+                                  <Button variant="secondary" onClick={() => selectScope(null)}>
+                                    查看全部分组
+                                  </Button>
+                                ) : undefined
+                              }
+                            />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : visibleRows.map((row) => (
                     <tr
                       key={row.id}
                       data-sort-row-id={row.id}
@@ -1843,7 +1847,6 @@ export function CrudPage<T extends { id: string }>({
                 </tbody>
               </table>
             </div>
-          )}
 
           {/* 分页固定在卡片底部，不随表格区滚动；树形表整棵树常驻，不分页 */}
           {!isTreeTable && (
