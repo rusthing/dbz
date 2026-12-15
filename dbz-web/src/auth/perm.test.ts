@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { matchPermUrn } from "@/auth/perm";
+import { isFreshAuthz, matchPermUrn } from "@/auth/perm";
+
+describe("isFreshAuthz", () => {
+  it("拒绝 localStorage initialData、未成功响应和无会话", () => {
+    expect(isFreshAuthz(true, { isSuccess: true, dataUpdatedAt: 0 })).toBe(false);
+    expect(isFreshAuthz(true, { isSuccess: false, dataUpdatedAt: 1797314000000 })).toBe(false);
+    expect(isFreshAuthz(false, { isSuccess: true, dataUpdatedAt: 1797314000000 })).toBe(false);
+  });
+
+  it("只放行当前 session 已成功返回的 /me", () => {
+    expect(isFreshAuthz(true, { isSuccess: true, dataUpdatedAt: 1797314000000 })).toBe(true);
+  });
+});
 
 describe("matchPermUrn", () => {
   it("按路径段边界匹配，role 不能命中 role-group / role-user / role-perm", () => {

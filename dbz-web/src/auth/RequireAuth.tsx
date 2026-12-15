@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { ShieldAlert } from "lucide-react";
+import { EmptyState, Spinner } from "@/components/ui/primitives";
 
 /** 未登录 → 登录页，并把当前地址带回去。 */
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -19,8 +20,27 @@ export function RequireAuth({ children }: { children: ReactNode }) {
  * 真正的拒止由 adm-svr 的 Bearer 鉴权中间件负责。
  */
 export function RequirePerm({ perm, children }: { perm: string; children: ReactNode }) {
-  const { hasPerm, session } = useAuth();
+  const { hasPerm, session, authzFresh, authzError, refreshAuthz } = useAuth();
   if (!session) return null;
+  // 旧缓存只用于菜单展示，不能在当前 /me 完成前挂载业务页面；否则撤权或
+  // 切换账号后的首轮查询仍会发出。加载与失败都不得渲染 children。
+  if (!authzFresh) {
+    if (authzError) {
+      return (
+        <EmptyState
+          title="账号权限加载失败"
+          description={`无法重新校验当前页面权限：${authzError}。为避免使用过期授权，页面暂未加载。`}
+          action={<button type="button" className="rounded-md border border-line-strong px-3 py-1.5 text-[12.5px] cursor-pointer" onClick={() => void refreshAuthz()}>重新加载</button>}
+        />
+      );
+    }
+    return (
+      <div className="flex flex-col items-center gap-3 py-20 text-center" role="status" aria-live="polite">
+        <Spinner />
+        <p className="text-[12.5px] text-muted">正在校验当前账号权限…</p>
+      </div>
+    );
+  }
   if (hasPerm(perm)) return <>{children}</>;
   return (
     <section className="mx-auto max-w-lg px-6 py-20 text-center">

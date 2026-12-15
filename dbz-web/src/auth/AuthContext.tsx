@@ -15,7 +15,7 @@ import {
 import { loginWithPassword, logoutRemote, startSessionWatch } from "@/lib/auth-core";
 import type { AdmMeContract, Authz, Authz as SharedAuthz } from "@/lib/adm-contract";
 import type { AuthSession } from "@/lib/types";
-import { matchPermUrn } from "@/auth/perm";
+import { isFreshAuthz, matchPermUrn } from "@/auth/perm";
 import { appConfig } from "@/app.config";
 
 interface AuthContextValue<TAuthz extends SharedAuthz = SharedAuthz> {
@@ -23,6 +23,8 @@ interface AuthContextValue<TAuthz extends SharedAuthz = SharedAuthz> {
   authz: TAuthz | null;
   authzError: string | null;
   authzLoading: boolean;
+  /** 当前 session 的 /me 已成功返回；缓存菜单不能用于页面级权限放行。 */
+  authzFresh: boolean;
   login: (account: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshAuthz: () => Promise<void>;
@@ -105,6 +107,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   const authz = authzQuery.data ?? null;
+  // initialData 是上一次成功响应的缓存；只有当前 query 的 dataUpdatedAt 大于 0
+  // 且不是 initialDataPlaceholder 时，才允许 RequirePerm 挂载业务页面。
+  const authzFresh = isFreshAuthz(Boolean(session), authzQuery);
   const authzError = authzQuery.error
     ? authzQuery.error instanceof Error
       ? authzQuery.error.message
@@ -193,13 +198,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authz,
       authzError,
       authzLoading,
+      authzFresh,
       login,
       logout,
       refreshAuthz,
       hasPerm,
       updateSession,
     }),
-    [session, authz, authzError, authzLoading, login, logout, refreshAuthz, hasPerm, updateSession],
+    [session, authz, authzError, authzLoading, authzFresh, login, logout, refreshAuthz, hasPerm, updateSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
