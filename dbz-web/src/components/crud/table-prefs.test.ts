@@ -8,6 +8,7 @@ import {
   normalizeTablePrefs,
   orderColumns,
   readTablePrefs,
+  shouldCompactPins,
   setColumnWidth,
   toggleHidden,
   type TablePrefs,
@@ -25,6 +26,16 @@ const prefs = (patch: Partial<TablePrefs> = {}): TablePrefs => ({
   order: [],
   widths: {},
   ...patch,
+});
+
+describe("shouldCompactPins", () => {
+  it("左右固定组无法保留 120px 内容区时收敛固定列", () => {
+    expect(shouldCompactPins(112 + 117, 104 + 160, 356)).toBe(true);
+    expect(shouldCompactPins(100, 80, 299)).toBe(true);
+    expect(shouldCompactPins(100, 80, 300)).toBe(false);
+    expect(shouldCompactPins(85, 104 + 47, 356)).toBe(false);
+    expect(shouldCompactPins(112, 104 + 160, 1152)).toBe(false);
+  });
 });
 
 describe("normalizeTablePrefs", () => {

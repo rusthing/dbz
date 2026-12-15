@@ -26,6 +26,11 @@ export const COLUMN_WIDTH_MIN = 72;
 /** 列宽上限：避免一次拖拽把表格撑到需要横向滚动好几屏。 */
 export const COLUMN_WIDTH_MAX = 720;
 
+/** 左右固定组之外至少保留 120px 可浏览内容，否则窄容器收敛全部横向固定列。 */
+export function shouldCompactPins(leftWidth: number, rightWidth: number, availableWidth: number): boolean {
+  return leftWidth + rightWidth + 120 > availableWidth;
+}
+
 /** 每次返回新对象，避免调用方直接改到模块级常量。 */
 function defaultPrefs(): TablePrefs {
   return { density: "default", hidden: [], order: [], widths: {} };

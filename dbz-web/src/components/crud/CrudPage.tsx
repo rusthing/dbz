@@ -44,6 +44,7 @@ import {
   COLUMN_WIDTH_MAX,
   COLUMN_WIDTH_MIN,
   readTablePrefs,
+  shouldCompactPins,
   setColumnWidth,
   writeTablePrefs,
   type TableDensity,
@@ -468,6 +469,8 @@ export function CrudPage<T extends { id: string }>({
    */
   const [actionColumnWidth, setActionColumnWidth] = useState(ACTION_COLUMN_WIDTH);
   const actionHeadRef = useRef<HTMLTableCellElement | null>(null);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const [compactPins, setCompactPins] = useState(false);
   const queryClient = useQueryClient();
   const toast = useToast();
   const formId = useId();
@@ -835,6 +838,28 @@ export function CrudPage<T extends { id: string }>({
     observer.observe(head);
     return () => observer.disconnect();
   }, [showActions, rows.length]);
+
+  useEffect(() => {
+    const scroll = tableScrollRef.current;
+    if (!scroll) return;
+    const sync = () => {
+      const widthOfPins = (selector: string) => [...scroll.querySelectorAll<HTMLElement>(selector)].reduce(
+        (sum, cell) => sum + cell.getBoundingClientRect().width,
+        0,
+      );
+      const leftWidth = widthOfPins("thead th.crud-pin-left");
+      const rightWidth = widthOfPins("thead th.crud-pin-right");
+      setCompactPins(shouldCompactPins(leftWidth, rightWidth, scroll.clientWidth));
+    };
+    sync();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(scroll);
+    const head = scroll.querySelector("thead tr");
+    if (head) observer.observe(head);
+    return () => observer.disconnect();
+  }, [rows.length, showSortColumn, toggleColumns.length, showActions, actionColumnWidth, regularColumns.length]);
+
   /** 单元格渲染顺序与表头一致；附带的固定信息由列在渲染序列中的位置决定。 */
   const dataColumns = [
     ...regularColumns.map((column, index) => ({ column, pinnedLeft: index === 0, right: undefined as number | undefined })),
@@ -1011,7 +1036,7 @@ export function CrudPage<T extends { id: string }>({
       <td
         style={{ width: sortColumnWidth, minWidth: sortColumnWidth }}
         className={cn(
-          "sticky left-0 z-10 whitespace-nowrap border-r border-b border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
+          "crud-pin-left sticky left-0 z-10 whitespace-nowrap border-r border-b border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
           cellPad,
         )}
       >
@@ -1524,7 +1549,7 @@ export function CrudPage<T extends { id: string }>({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div ref={tableScrollRef} data-compact-pins={compactPins || undefined} className="crud-table-scroll min-h-0 flex-1 overflow-auto">
               <table aria-label={`${title}列表`} className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
                 <thead>
                   <tr className="bg-sunken">
@@ -1532,7 +1557,7 @@ export function CrudPage<T extends { id: string }>({
                       <th
                         style={{ width: sortColumnWidth, minWidth: sortColumnWidth }}
                         className={cn(
-                          "sticky left-0 top-0 z-40 whitespace-nowrap border-r border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "crud-pin-left sticky left-0 top-0 z-40 whitespace-nowrap border-r border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                         )}
                       >
@@ -1563,7 +1588,7 @@ export function CrudPage<T extends { id: string }>({
                             "group/head sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                             headPad,
                             // 首列即身份/名称列：无论有无排序列都左固定；与排序列同级，高于普通表头和固定单元格。
-                            index === 0 && "z-40 border-r border-line",
+                            index === 0 && "crud-pin-left z-40 border-r border-line",
                             index === 0 && !showSortColumn && "left-0",
                           )}
                         >
@@ -1649,7 +1674,7 @@ export function CrudPage<T extends { id: string }>({
                         key={column.key}
                         style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH, minWidth: TOGGLE_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "crud-pin-right sticky top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1662,7 +1687,7 @@ export function CrudPage<T extends { id: string }>({
                         ref={actionHeadRef}
                         style={{ width: ACTION_COLUMN_WIDTH }}
                         className={cn(
-                          "sticky right-0 top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
+                          "crud-pin-right sticky right-0 top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
                           headPad,
                           PIN_RIGHT_SHADOW,
                         )}
@@ -1763,11 +1788,11 @@ export function CrudPage<T extends { id: string }>({
                           "border-b border-line/80 px-3 align-middle text-[12.5px] text-ink-soft",
                           cellPad,
                           (column.align === "right" || column.type === "number") && "text-right tabular-nums",
-                          pinnedLeft && "sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
+                          pinnedLeft && "crud-pin-left sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
                           pinnedLeft && !showSortColumn && "left-0",
                               right !== undefined &&
                                 cn(
-                                  "sticky z-[15] border-l border-line bg-surface group-hover:bg-row-hover",
+                                  "crud-pin-right sticky z-[15] border-l border-line bg-surface group-hover:bg-row-hover",
                                   PIN_RIGHT_SHADOW,
                                 ),
                               column.className,
@@ -1808,7 +1833,7 @@ export function CrudPage<T extends { id: string }>({
                         <td
                           style={{ width: ACTION_COLUMN_WIDTH }}
                           className={cn(
-                            "sticky right-0 z-[15] whitespace-nowrap border-l border-b border-line bg-surface px-3 text-right group-hover:bg-row-hover",
+                            "crud-pin-right sticky right-0 z-[15] whitespace-nowrap border-l border-b border-line bg-surface px-3 text-right group-hover:bg-row-hover",
                             actionCellPad,
                             PIN_RIGHT_SHADOW,
                           )}
