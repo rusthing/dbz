@@ -37,8 +37,11 @@ use crate::config::DeadLetterConfig;
 use crate::dic::{DeadLetterFailureCategory, DeadLetterFailureSubtype};
 use crate::utils::dbz_sink_config_utils::ConnectorClass;
 use anyhow::{anyhow, bail};
+use md5::{Digest, Md5};
+use regex::Regex;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// `errors.tolerance`：必须 `all`，否则一条坏记录就会让 task FAILED
 pub const KEY_ERRORS_TOLERANCE: &str = "errors.tolerance";
@@ -193,11 +196,361 @@ pub fn header_text(headers: &BTreeMap<String, Vec<u8>>, name: &str) -> Option<St
     None
 }
 
-/// # 从异常类名与消息推导展示用的分类
+/// 错误归因结果。旧分类字段继续由同一结果生成，新增字段用于稳定归并。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrorClassification {
+    pub category: DeadLetterFailureCategory,
+    pub subtype: DeadLetterFailureSubtype,
+    pub error_code: String,
+    pub error_family: String,
+    pub normalized_reason: String,
+    pub reason: String,
+}
+
+const FAMILY_TRANSPORT: &str = "transport_timeout";
+const FAMILY_DATA_FORMAT: &str = "data_format";
+const FAMILY_FIELD: &str = "field_validation";
+const FAMILY_CONSTRAINT: &str = "constraint_violation";
+const FAMILY_SERIALIZATION: &str = "serialization";
+const FAMILY_CONFIG: &str = "connection_config";
+const FAMILY_DOWNSTREAM: &str = "downstream_business";
+const FAMILY_UNKNOWN: &str = "unknown";
+
+static UUID_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b").unwrap()
+});
+static LONG_HEX_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b[0-9a-f]{16,}\b").unwrap());
+static SQL_STRING_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"'(?:''|[^'])*'").unwrap());
+static TOPIC_COORDS_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b([a-z0-9._-]+)[-_]\d+[-_]\d+\b").unwrap());
+static NUMBER_RE: LazyLock<Regex> = LazyLock::new(|| {
+    // 不使用 look-around：Rust regex 不支持。前置边界不消费数字之后的字符，
+    // 因而以空格分隔的连续数字也能逐个归一化。
+    Regex::new(r"(^|[^A-Za-z0-9_])(-?\d+(?:\.\d+)?)\b").unwrap()
+});
+static WHITESPACE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
+static REASON_HEAD_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?s)(.{0,2000}).*$").unwrap());
+static HTTP_STATUS_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)(?:http(?:[/ _-]?status)?|response(?:\s+code)?|status(?:\s+code)?)\s*[:=]?\s*([45]\d{2})\b",
+    )
+    .unwrap()
+});
+
+/// # 归一化异常原因
 ///
-/// 这是**展示分类**，不参与任何重试决策：重试由 Connect 决定，dbz 不再按分类
-/// 分流。分类只影响页面一句话说明与「是否允许改报文后重投」。
-pub fn classify_error(
+/// 只替换独立的易变值；字段名、约束名、服务名与异常类型保留。例如
+/// `order_id=1001` 中的值会被替换，而 `field42`、`ck_order_2` 不会被破坏。
+pub fn normalize_error_reason(class_name: &str, message: &str) -> String {
+    let class_simple = class_name
+        .rsplit(['.', '$'])
+        .next()
+        .unwrap_or(class_name)
+        .trim();
+    let raw = if class_simple.is_empty() {
+        message.trim().to_string()
+    } else if message.trim().is_empty() {
+        class_simple.to_string()
+    } else {
+        format!("{class_simple}: {}", message.trim())
+    };
+    let mut text = UUID_RE.replace_all(&raw, "<uuid>").into_owned();
+    text = LONG_HEX_RE.replace_all(&text, "<hex>").into_owned();
+    text = SQL_STRING_RE
+        .replace_all(&text, "'<sql_literal>'")
+        .into_owned();
+    text = TOPIC_COORDS_RE
+        .replace_all(&text, "$1-<partition>-<offset>")
+        .into_owned();
+    text = NUMBER_RE.replace_all(&text, "$1<number>").into_owned();
+    text = WHITESPACE_RE.replace_all(&text, " ").trim().to_string();
+    REASON_HEAD_RE
+        .captures(&text)
+        .and_then(|captures| captures.get(1))
+        .map(|matched| matched.as_str().to_string())
+        .unwrap_or(text)
+}
+
+/// 稳定指纹：使用字节长度前缀，避免分隔符出现在字段值中造成碰撞。
+pub fn error_fingerprint(
+    connector_id: i64,
+    connector_name: &str,
+    topic: &str,
+    stage: &str,
+    error_code: &str,
+    error_family: &str,
+    normalized_reason: &str,
+) -> String {
+    let mut canonical = String::new();
+    for value in [
+        connector_id.to_string().as_str(),
+        connector_name,
+        topic,
+        stage,
+        error_code,
+        error_family,
+        normalized_reason,
+    ] {
+        canonical.push_str(&value.as_bytes().len().to_string());
+        canonical.push(':');
+        canonical.push_str(value);
+        canonical.push(';');
+    }
+    let digest = Md5::digest(canonical.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// # 从异常类名与消息推导错误码、错误族与旧展示分类
+///
+/// 这是**展示/归因分类**，不参与任何重试决策。具体异常类与约束优先于消息中的
+/// 泛化词，HTTP 状态只在没有更具体的数据/配置/约束结论时决定下游业务错误。
+pub fn classify_error_detail(class_name: &str, message: &str) -> ErrorClassification {
+    let class = class_name.to_ascii_lowercase();
+    let text = message.to_ascii_lowercase();
+    let combined = format!("{class}\n{text}");
+
+    let (family, code, _, _, reason) = if contains_any(
+        &combined,
+        &[
+            "configexception",
+            "invalid value for configuration",
+            "connector configuration is invalid",
+            "invalid configuration",
+            "bootstrap.servers",
+        ],
+    ) {
+        (
+            FAMILY_CONFIG,
+            "config_invalid",
+            DeadLetterFailureCategory::Deterministic,
+            DeadLetterFailureSubtype::Other,
+            "连接器或客户端配置无效，请核对 Connect、序列化与目标端配置",
+        )
+    } else if contains_any(
+        &combined,
+        &[
+            "constraintviolation",
+            "violates unique constraint",
+            "violates foreign key constraint",
+            "violates check constraint",
+            "violates not-null constraint",
+            "duplicate key violates",
+            "duplicate entry",
+            "foreign key constraint fails",
+            "unique constraint violation",
+        ],
+    ) {
+        let code = if contains_any(&combined, &["unique", "duplicate key", "duplicate entry"]) {
+            "unique_violation"
+        } else if contains_any(&combined, &["foreign key"]) {
+            "foreign_key_violation"
+        } else if contains_any(&combined, &["not-null", "not null"]) {
+            "not_null_violation"
+        } else if contains_any(&combined, &["check constraint"]) {
+            "check_violation"
+        } else {
+            "constraint_violation"
+        };
+        (
+            FAMILY_CONSTRAINT,
+            code,
+            DeadLetterFailureCategory::Deterministic,
+            DeadLetterFailureSubtype::Other,
+            "目标端约束冲突，请核对唯一键、关联数据、必填列与约束定义",
+        )
+    } else if contains_any(
+        &class,
+        &[
+            "serializationexception",
+            "deserializationexception",
+            "serializationerror",
+            "deserializationerror",
+            "avroserialization",
+            "avrodeserialization",
+        ],
+    ) || contains_any(
+        &combined,
+        &[
+            "serialization failed",
+            "deserialization failed",
+            "error serializing",
+            "error deserializing",
+        ],
+    ) {
+        let code = if class.contains("deserial") || text.contains("deserial") {
+            "deserialization_failed"
+        } else {
+            "serialization_failed"
+        };
+        (
+            FAMILY_SERIALIZATION,
+            code,
+            DeadLetterFailureCategory::Deterministic,
+            DeadLetterFailureSubtype::Other,
+            "序列化或反序列化失败，请核对消息格式、Schema 与转换器配置",
+        )
+    } else if contains_any(
+        &text,
+        &[
+            "required field",
+            "missing field",
+            "unknown field",
+            "field validation",
+            "not nullable",
+            "must not be null",
+            "null value for required",
+            "invalid field value",
+            "field is required",
+        ],
+    ) {
+        let code = if text.contains("unknown field") {
+            "unknown_field"
+        } else if text.contains("missing field") || text.contains("required field") {
+            "required_field_missing"
+        } else {
+            "invalid_field_value"
+        };
+        (
+            FAMILY_FIELD,
+            code,
+            DeadLetterFailureCategory::Deterministic,
+            DeadLetterFailureSubtype::FieldValidation,
+            "报文结构或字段值不合规，请核对并修改报文后重投",
+        )
+    } else if contains_any(
+        &combined,
+        &[
+            "jsonparseexception",
+            "json mapping exception",
+            "numberformatexception",
+            "datetimeparseexception",
+            "dataexception",
+            "invalid json",
+            "unrecognized token",
+            "cannot parse",
+            "failed to parse",
+        ],
+    ) {
+        let code = if combined.contains("json") {
+            "json_parse"
+        } else if combined.contains("numberformat") {
+            "number_format"
+        } else if combined.contains("datetime") {
+            "datetime_parse"
+        } else {
+            "data_format"
+        };
+        (
+            FAMILY_DATA_FORMAT,
+            code,
+            DeadLetterFailureCategory::Deterministic,
+            DeadLetterFailureSubtype::Other,
+            "报文格式或数据类型无法解析，请核对原始报文与字段类型",
+        )
+    } else if let Some(status) = HTTP_STATUS_RE
+        .captures(&message)
+        .and_then(|captures| captures.get(1))
+        .map(|matching| matching.as_str())
+    {
+        let is_server_error = status.starts_with('5');
+        (
+            FAMILY_DOWNSTREAM,
+            if is_server_error {
+                "downstream_http_5xx"
+            } else {
+                "downstream_http_4xx"
+            },
+            if is_server_error {
+                DeadLetterFailureCategory::Transient
+            } else {
+                DeadLetterFailureCategory::Deterministic
+            },
+            DeadLetterFailureSubtype::Other,
+            if is_server_error {
+                "下游服务返回 5xx 且 Connect 重试耗尽，请确认下游恢复后重投"
+            } else {
+                "下游返回 4xx 业务/请求错误，请核对请求内容、权限与目标端状态"
+            },
+        )
+    } else if contains_any(
+        &combined,
+        &[
+            "timeoutexception",
+            "timeoutException".to_ascii_lowercase().as_str(),
+            "timed out",
+            "timeout",
+            "sockettimeout",
+        ],
+    ) {
+        (
+            FAMILY_TRANSPORT,
+            "timeout",
+            DeadLetterFailureCategory::Transient,
+            DeadLetterFailureSubtype::Other,
+            "连接或请求超时且 Connect 重试耗尽，请确认网络与目标服务恢复后重投",
+        )
+    } else if contains_any(
+        &combined,
+        &[
+            "unknownhostexception",
+            "connectexception",
+            "ioexception",
+            "connection refused",
+            "connection reset",
+            "network is unreachable",
+            "broken pipe",
+            "retriableexception",
+            "retriable error",
+        ],
+    ) {
+        let code = if combined.contains("unknownhost") {
+            "unknown_host"
+        } else if combined.contains("connection refused") {
+            "connection_refused"
+        } else if combined.contains("retriable") {
+            "retriable_failure"
+        } else {
+            "connection_io"
+        };
+        (
+            FAMILY_TRANSPORT,
+            code,
+            DeadLetterFailureCategory::Transient,
+            DeadLetterFailureSubtype::Other,
+            "网络、连接或可重试故障且 Connect 重试耗尽，请确认链路恢复后重投",
+        )
+    } else {
+        (
+            FAMILY_UNKNOWN,
+            "unknown",
+            DeadLetterFailureCategory::Unknown,
+            DeadLetterFailureSubtype::Other,
+            "Kafka Connect 处理该记录时失败，无法自动归类，请查看异常原文",
+        )
+    };
+
+    // 旧分类同时决定“是否允许修改报文”，必须逐字保留既有判定，不能因新增错误族
+    // 或调整优先级而扩大/收紧操作白名单。
+    let (category, subtype) = legacy_classify_error(class_name, message);
+    let normalized_reason = normalize_error_reason(class_name, message);
+    ErrorClassification {
+        category,
+        subtype,
+        error_code: code.to_string(),
+        error_family: family.to_string(),
+        normalized_reason,
+        reason: reason.to_string(),
+    }
+}
+
+fn contains_any(haystack: &str, needles: &[&str]) -> bool {
+    needles.iter().any(|needle| haystack.contains(needle))
+}
+
+/// 既有展示/操作分类规则；保持原有关键词优先级。
+fn legacy_classify_error(
     class_name: &str,
     message: &str,
 ) -> (DeadLetterFailureCategory, DeadLetterFailureSubtype) {
@@ -253,6 +606,14 @@ pub fn classify_error(
         DeadLetterFailureSubtype::Other
     };
     (category, subtype)
+}
+
+/// 兼容旧调用：只返回旧分类枚举。
+pub fn classify_error(
+    class_name: &str,
+    message: &str,
+) -> (DeadLetterFailureCategory, DeadLetterFailureSubtype) {
+    legacy_classify_error(class_name, message)
 }
 
 /// # 把 DLQ 记录体转成可存 JSONB 的值
@@ -457,6 +818,149 @@ mod tests {
             )
             .1,
             DeadLetterFailureSubtype::FieldValidation
+        );
+    }
+
+    #[test]
+    fn classification_covers_each_family_and_conflicting_keywords() {
+        let cases = [
+            (
+                "java.net.SocketTimeoutException",
+                "timed out after 3000ms",
+                "timeout",
+                "transport_timeout",
+            ),
+            (
+                "org.postgresql.util.PSQLException",
+                "ERROR: duplicate key violates unique constraint ux_order_no",
+                "unique_violation",
+                "constraint_violation",
+            ),
+            (
+                "org.apache.kafka.connect.errors.DataException",
+                "missing field order_id",
+                "required_field_missing",
+                "field_validation",
+            ),
+            (
+                "org.apache.kafka.connect.errors.DataException",
+                "failed to parse JSON: Unrecognized token 'x'",
+                "json_parse",
+                "data_format",
+            ),
+            (
+                "org.apache.kafka.connect.errors.SerializationException",
+                "serialization failed for Avro record",
+                "serialization_failed",
+                "serialization",
+            ),
+            (
+                "org.apache.kafka.common.config.ConfigException",
+                "Invalid value for configuration bootstrap.servers",
+                "config_invalid",
+                "connection_config",
+            ),
+            (
+                "io.confluent.connect.http.HttpSinkConnector",
+                "downstream HTTP status 503",
+                "downstream_http_5xx",
+                "downstream_business",
+            ),
+            (
+                "io.confluent.connect.http.HttpSinkConnector",
+                "downstream response code 400",
+                "downstream_http_4xx",
+                "downstream_business",
+            ),
+            (
+                "java.lang.RuntimeException",
+                "unexpected oops",
+                "unknown",
+                "unknown",
+            ),
+        ];
+        for (class, message, code, family) in cases {
+            let result = classify_error_detail(class, message);
+            assert_eq!(result.error_code, code, "{class} / {message}");
+            assert_eq!(result.error_family, family, "{class} / {message}");
+            assert!(!result.normalized_reason.is_empty());
+            assert!(!result.reason.is_empty());
+        }
+    }
+
+    #[test]
+    fn legacy_editable_classification_is_unchanged_for_conflicting_messages() {
+        let config = classify_error_detail(
+            "org.apache.kafka.common.config.ConfigException",
+            "Invalid value for configuration required field",
+        );
+        assert_eq!(config.error_family, "connection_config");
+        assert_eq!(config.category, DeadLetterFailureCategory::Deterministic);
+        assert_eq!(
+            config.subtype,
+            DeadLetterFailureSubtype::FieldValidation,
+            "旧规则只看类名确定性与消息字段词，不能因新归因收紧可编辑白名单"
+        );
+
+        let serialization = classify_error_detail(
+            "org.apache.kafka.connect.errors.SerializationException",
+            "missing field id during serialization failed",
+        );
+        assert_eq!(serialization.error_family, "serialization");
+        assert_eq!(
+            serialization.subtype,
+            DeadLetterFailureSubtype::FieldValidation,
+            "新错误族可归为序列化，但旧编辑白名单仍由旧 subtype 决定"
+        );
+    }
+
+    #[test]
+    fn normalization_removes_only_variable_values_and_keeps_identifiers() {
+        let normalized = normalize_error_reason(
+            "io.debezium.DebeziumException",
+            "order_id=1001 field42 violates ck_order_2; id=550e8400-e29b-41d4-a716-446655440000 at dbz.orders-3-987654",
+        );
+        assert!(normalized.contains("order_id=<number>"));
+        assert!(normalized.contains("field42"));
+        assert!(normalized.contains("ck_order_2"));
+        assert!(normalized.contains("<uuid>"));
+        assert!(normalized.contains("dbz.orders-<partition>-<offset>"));
+        assert!(!normalized.contains("1001"));
+        assert!(normalized.starts_with("DebeziumException: "));
+    }
+
+    #[test]
+    fn fingerprint_is_stable_length_prefixed_and_connector_scoped() {
+        let args = (
+            7,
+            "orders-sink",
+            "dbz.orders",
+            "sink_write",
+            "missing_field",
+            "field_validation",
+            "DataException: missing field id",
+        );
+        let fingerprint = error_fingerprint(args.0, args.1, args.2, args.3, args.4, args.5, args.6);
+        assert_eq!(fingerprint, "6a9d89001b7a83062802e04e2a08d1a1");
+        assert_eq!(
+            fingerprint,
+            error_fingerprint(args.0, args.1, args.2, args.3, args.4, args.5, args.6)
+        );
+        assert_ne!(
+            fingerprint,
+            error_fingerprint(8, args.1, args.2, args.3, args.4, args.5, args.6)
+        );
+        assert_ne!(
+            fingerprint,
+            error_fingerprint(
+                args.0,
+                "orders-sink|x",
+                args.2,
+                args.3,
+                args.4,
+                args.5,
+                args.6
+            )
         );
     }
 

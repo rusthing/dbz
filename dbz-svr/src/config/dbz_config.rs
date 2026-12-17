@@ -120,6 +120,9 @@ pub struct DeadLetterConfig {
     /// 单个连接器在页面索引里最多保留多少条
     #[serde(default = "dead_letter_max_per_connector_default")]
     pub max_per_connector: u32,
+    /// 单条死信原始报文/堆栈的最大保存字符数；截断会显式标记，且截断报文禁止直接重投
+    #[serde(default = "dead_letter_max_evidence_chars_default")]
+    pub max_evidence_chars: u32,
     /// DLQ 增量同步计划：独立 jobx 计划，与健康检查解耦，可单独调频率与执行器
     #[serde(default)]
     pub sync_job: DeadLetterSyncJobConfig,
@@ -140,6 +143,7 @@ impl Default for DeadLetterConfig {
             sync_batch_size: dead_letter_sync_batch_size_default(),
             retention_days: dead_letter_retention_days_default(),
             max_per_connector: dead_letter_max_per_connector_default(),
+            max_evidence_chars: dead_letter_max_evidence_chars_default(),
             sync_job: DeadLetterSyncJobConfig::default(),
         }
     }
@@ -264,6 +268,10 @@ fn dead_letter_retention_days_default() -> u32 {
 
 fn dead_letter_max_per_connector_default() -> u32 {
     50_000
+}
+
+fn dead_letter_max_evidence_chars_default() -> u32 {
+    200_000
 }
 
 /// # 检查配置

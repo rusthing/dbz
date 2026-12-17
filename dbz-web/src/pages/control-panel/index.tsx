@@ -44,7 +44,7 @@ import {
   useState,
   type ChangeEvent,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { sm3 } from '../../lib/sm3';
 import { ApiError } from '../../api/client';
 import { backupApi } from '../../api/backup';
@@ -403,7 +403,13 @@ function kindLabel(kind: CanvasNodeKind): string {
 export default function ControlPanelPage() {
   const { message, modal } = AntdApp.useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const state: AsyncState<ControlPanelData> = useAsync(loadControlPanel, [], EMPTY_DATA, 'dbz-control-panel');
+  /** 从死信证据页返回时可直接定位原连接器；参数只用于首次定位，不改变既有内部状态 */
+  const initialNodeRef = useRef({
+    node: searchParams.get('node'),
+    broker: searchParams.get('broker'),
+  });
 
   /** 图形 / 表格切换：两个视图共用同一份 scopeNodes 和同一套操作回调 */
   const [view, setView] = useState<'graph' | 'table'>('graph');
@@ -723,6 +729,29 @@ export default function ControlPanelPage() {
       setSelectedEdgeId(null);
     }
   }, [scopeEdges, selectedEdgeId]);
+
+  /** 处理死信页带来的 node/broker 定位；等待基础数据与集群 tab 就绪后只执行一次 */
+  const deepLinkApplied = useRef(false);
+  useEffect(() => {
+    if (deepLinkApplied.current || state.data.brokers.length === 0) {
+      return;
+    }
+    const { node, broker } = initialNodeRef.current;
+    const target = node ? nodes.find((item) => item.key === node) : undefined;
+    const targetBroker =
+      broker && state.data.brokers.some((item) => item.id === broker)
+        ? broker
+        : target?.broker?.id;
+    if (targetBroker) {
+      setActiveBrokerKey(targetBroker);
+    }
+    if (target) {
+      setSelectedNodeKey(target.key);
+      setSelectedEdgeId(null);
+      openInspector();
+    }
+    deepLinkApplied.current = true;
+  }, [nodes, openInspector, state.data.brokers]);
 
   /** 新增表单成功后，从数据里找出新记录并选中；泳道位置由布局自动推导 */
   useEffect(() => {

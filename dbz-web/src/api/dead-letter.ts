@@ -18,6 +18,11 @@ import type {
   DbzDeadLetterUnmarkHandledInput,
   DbzDeadLetterRetryResultVo,
   DbzDeadLetterVo,
+  DbzDeadLetterAttemptVo,
+  DbzDeadLetterGroupVo,
+  DbzDeadLetterOverviewVo,
+  DbzDeadLetterRecordSummaryVo,
+  DbzDeadLetterRuntimeFaultsVo,
   PageRx,
 } from './types';
 
@@ -30,6 +35,34 @@ export const deadLetterApi = {
   /** 分页查询（`connectorType` / `connectorId` / `status` / `topic` / `startMs` / `endMs`） */
   page: (params?: QueryParams): Promise<PageRx<DbzDeadLetterVo>> =>
     apiGetPage(BASE + '/page', params),
+
+  /** 当前保留死信的错误分析概览；connectorId/connectorName 可限定连接器 */
+  overview: (params?: QueryParams): Promise<DbzDeadLetterOverviewVo> =>
+    apiGet(BASE + '/overview', params),
+
+  /** 问题组分页；时间筛选作用于最近失败时间 */
+  groupPage: (params?: QueryParams): Promise<PageRx<DbzDeadLetterGroupVo>> =>
+    apiGetPage(BASE + '/group/page', params),
+
+  groupDetail: (id: string): Promise<DbzDeadLetterGroupVo> =>
+    apiGet(`${BASE}/group/${encodeURIComponent(id)}`),
+
+  groupRecords: (id: string, params?: QueryParams): Promise<PageRx<DbzDeadLetterRecordSummaryVo>> =>
+    apiGetPage(`${BASE}/group/${encodeURIComponent(id)}/records`, params),
+
+  groupAttempts: (id: string, params?: QueryParams): Promise<PageRx<DbzDeadLetterAttemptVo>> =>
+    apiGetPage(`${BASE}/group/${encodeURIComponent(id)}/attempts`, params),
+
+  /** 完整原始/待投报文、异常全文与 DLQ 坐标，只在单记录详情按需请求 */
+  recordDetail: (id: string): Promise<DbzDeadLetterVo> =>
+    apiGet(`${BASE}/record/${encodeURIComponent(id)}`),
+
+  recordAttempts: (id: string, params?: QueryParams): Promise<PageRx<DbzDeadLetterAttemptVo>> =>
+    apiGetPage(`${BASE}/record/${encodeURIComponent(id)}/attempts`, params),
+
+  /** Connect 当前运行故障；单台不可用会在 connects 内降级，不拖垮死信查询 */
+  runtimeFaults: (params?: QueryParams): Promise<DbzDeadLetterRuntimeFaultsVo> =>
+    apiGet(BASE + '/runtime-faults', params),
 
   /** 待处理计数：不传连接器时按连接器分组返回全部 */
   pendingCount: (params?: QueryParams): Promise<DbzDeadLetterCountVo[]> =>

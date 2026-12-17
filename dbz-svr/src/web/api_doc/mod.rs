@@ -1,6 +1,7 @@
 mod dbz_backup_api_doc;
 mod dbz_control_plane_layout_api_doc;
 mod dbz_control_plane_ops_api_doc;
+mod dbz_dead_letter_analysis_api_doc;
 mod dbz_dead_letter_api_doc;
 mod dbz_kafka_broker_api_doc;
 mod dbz_kafka_broker_check_api_doc;
@@ -15,6 +16,7 @@ mod dbz_source_connector_snapshot_api_doc;
 pub use dbz_backup_api_doc::*;
 pub use dbz_control_plane_layout_api_doc::*;
 pub use dbz_control_plane_ops_api_doc::*;
+pub use dbz_dead_letter_analysis_api_doc::*;
 pub use dbz_dead_letter_api_doc::*;
 pub use dbz_kafka_broker_api_doc::*;
 pub use dbz_kafka_broker_check_api_doc::*;

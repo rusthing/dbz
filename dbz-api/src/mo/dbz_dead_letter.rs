@@ -56,6 +56,8 @@ pub struct Model {
     /// 最近一次人工重投的结果说明（写回源 topic 的结果）
     #[sea_orm(column_type = "Text")]
     pub last_retry_message: Option<String>,
+    /// 已分配的最大重投尝试序号；独立于可被清理的 retry 行，删除历史后也不复用
+    pub last_attempt_no: i32,
     /// 给人看的一句失败原因，由后端按异常分类统一生成
     #[sea_orm(column_type = "Text")]
     pub reason: String,
@@ -84,6 +86,34 @@ pub struct Model {
     pub updater_id: i64,
     /// 更新时间戳
     pub update_ms: i64,
+    /// 归因问题组 ID；分析写入降级时允许为空，不影响死信主流程
+    pub group_id: Option<i64>,
+    /// 稳定错误码；历史回填使用 legacy
+    pub error_code: String,
+    /// 错误族；历史回填使用 legacy
+    pub error_family: String,
+    /// 失败阶段；DLQ 新记录固定 sink_write，历史非 sink 回填为 legacy
+    pub stage: String,
+    /// 归一化原因，用于计算/复查稳定指纹；历史为 legacy
+    #[sea_orm(column_type = "Text")]
+    pub normalized_reason: String,
+    /// DLQ 异常类名（上下文头原值）
+    pub exception_class: Option<String>,
+    /// DLQ 异常消息（上下文头原值）
+    #[sea_orm(column_type = "Text")]
+    pub exception_message: Option<String>,
+    /// 本条 DLQ 记录所在 topic，不是原始源 topic
+    pub dlq_topic: Option<String>,
+    /// 本条 DLQ 记录分区；历史无法解析时为空，不伪造 0
+    pub dlq_partition: Option<i32>,
+    /// 本条 DLQ 记录 offset；历史无法解析时为空，不伪造 0
+    pub dlq_offset: Option<i64>,
+    /// 异常类/消息/堆栈/DLQ 坐标等证据是否完整；历史回填恒为 false
+    pub evidence_complete: bool,
+    /// 原始报文是否因超过上限被截断；历史未知为 null
+    pub payload_truncated: Option<bool>,
+    /// 堆栈是否因超过上限被截断；历史未知为 null
+    pub stacktrace_truncated: Option<bool>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

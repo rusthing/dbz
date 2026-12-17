@@ -5,6 +5,8 @@ pub mod prelude;
 pub mod dbz_control_plane_edge_layout;
 pub mod dbz_control_plane_layout;
 pub mod dbz_dead_letter;
+pub mod dbz_dead_letter_group;
+pub mod dbz_dead_letter_retry;
 pub mod dbz_dead_letter_tombstone;
 pub mod dbz_delete_audit;
 pub mod dbz_kafka_broker;

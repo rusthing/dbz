@@ -31,6 +31,7 @@ sqlx = { workspace = true, features = ["runtime-tokio", "any", "all-databases"] 
 sea-orm = { workspace = true, features = ["sqlx-all", "runtime-tokio-rustls", "debug-print"] }
 linkme = { workspace = true }
 regex = { workspace = true }
+md-5 = "0.11"
 o2o = { workspace = true }
 validator = { workspace = true, features = ["derive"] }
 strum = { workspace = true, features = ["derive"] }

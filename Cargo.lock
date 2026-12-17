@@ -1230,6 +1230,7 @@ dependencies = [
  "jobx-api-client",
  "jobx-wkr",
  "linkme",
+ "md-5",
  "o2o",
  "openssl",
  "regex",

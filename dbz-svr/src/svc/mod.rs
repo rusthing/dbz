@@ -1,10 +1,11 @@
 mod dbz_backup_svc;
 mod dbz_connector_config_sync_svc;
-mod dbz_controlled_delete_svc;
 mod dbz_control_plane_delete_svc;
 mod dbz_control_plane_edge_layout_svc;
 mod dbz_control_plane_layout_svc;
 mod dbz_control_plane_status_svc;
+mod dbz_controlled_delete_svc;
+mod dbz_dead_letter_analysis_svc;
 mod dbz_dead_letter_svc;
 mod dbz_delete_verify_svc;
 mod dbz_kafka_broker_svc;
@@ -16,11 +17,12 @@ mod kafka_connector_svc;
 
 pub use dbz_backup_svc::*;
 pub use dbz_connector_config_sync_svc::*;
-pub use dbz_controlled_delete_svc::*;
 pub use dbz_control_plane_delete_svc::*;
 pub use dbz_control_plane_edge_layout_svc::*;
 pub use dbz_control_plane_layout_svc::*;
 pub use dbz_control_plane_status_svc::*;
+pub use dbz_controlled_delete_svc::*;
+pub use dbz_dead_letter_analysis_svc::*;
 pub use dbz_dead_letter_svc::*;
 pub use dbz_delete_verify_svc::*;
 pub use dbz_kafka_broker_svc::*;

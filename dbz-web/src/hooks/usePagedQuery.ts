@@ -32,9 +32,12 @@ export function usePagedQuery<T>(
   defaultFilters: QueryParams = {},
   defaultPageSize = 10,
   queryKey = 'dbz-page',
+  initialPageNum = 1,
+  enabled = true,
+  keepPrevious = true,
 ): PagedQueryState<T> {
   const [filters, setFilters] = useState<QueryParams>(defaultFilters);
-  const [pageNum, setPageNum] = useState(1);
+  const [pageNum, setPageNum] = useState(initialPageNum);
   const [pageSize, setPageSize] = useState(defaultPageSize);
   const [nonce, setNonce] = useState(0);
   const fetchRef = useRef(fetchPage);
@@ -43,16 +46,21 @@ export function usePagedQuery<T>(
   const query = useQuery<PageRx<T>, ApiError>({
     queryKey: [queryKey, 'page', filters, pageNum, pageSize, nonce],
     queryFn: () => fetchRef.current({ ...filters, _page: pageNum, _size: pageSize }),
-    placeholderData: (previous) => previous,
+    enabled,
+    placeholderData: keepPrevious ? (previous) => previous : undefined,
   });
 
-  const data = query.data ?? (EMPTY as PageRx<T>);
+  // 禁用查询、旧服务或缺字段的异常响应都不能让调用方读到 undefined.list。
+  const data: PageRx<T> = query.data && Array.isArray(query.data.list)
+    ? query.data
+    : (EMPTY as PageRx<T>);
   useEffect(() => {
-    if (query.data && query.data.list.length === 0 && pageNum > 1) {
-      const lastPage = Math.max(1, Math.ceil(query.data.total / pageSize));
-      setPageNum(query.data.total > 0 ? Math.min(pageNum - 1, lastPage) : 1);
+    if (data.list.length === 0 && pageNum > 1) {
+      const total = Number(data.total) || 0;
+      const lastPage = Math.max(1, Math.ceil(total / pageSize));
+      setPageNum(total > 0 ? Math.min(pageNum - 1, lastPage) : 1);
     }
-  }, [query.data, pageNum, pageSize]);
+  }, [data, pageNum, pageSize]);
 
   const search = useCallback((next: QueryParams) => {
     setFilters(next);

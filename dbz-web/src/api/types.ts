@@ -644,6 +644,157 @@ export interface DbzDeadLetterVo {
   remark?: string | null;
   createMs: string;
   updateMs: string;
+  /** 归因问题组；历史数据或分析写入降级时可能为空 */
+  groupId?: Id | null;
+  errorCode?: string | null;
+  errorFamily?: string | null;
+  exceptionClass?: string | null;
+  exceptionMessage?: string | null;
+  dlqTopic?: string | null;
+  dlqPartition?: number | null;
+  dlqOffset?: number | string | null;
+  evidenceComplete?: boolean | null;
+  payloadTruncated?: boolean | null;
+  stacktraceTruncated?: boolean | null;
+}
+
+/** # 问题组（`DbzDeadLetterGroupVo`） */
+export interface DbzDeadLetterGroupVo {
+  id: Id;
+  fingerprint?: string | null;
+  connectorId: Id;
+  connectorName: string;
+  topic: string;
+  stage: string;
+  errorCode: string;
+  errorFamily: string;
+  normalizedReason: string;
+  exceptionClass?: string | null;
+  exceptionMessage?: string | null;
+  reason: string;
+  firstSeenMs: string | number;
+  lastSeenMs: string | number;
+  eventCount: number;
+  /** 不同记录键或源坐标的数量，不等于 DLQ 失败事件数 */
+  recordCount: number;
+  retryCount: number;
+  pendingCount: number;
+  /** 已写回源 topic、等待再次处理，不是下游恢复数 */
+  retriedCount: number;
+  discardedCount: number;
+  manualHandledCount: number;
+  lastRetryMs?: string | number | null;
+  lastRetrySuccess?: boolean | null;
+  lastRetryMessage?: string | null;
+  /** dbz 没有下游成功回执，当前固定为 unverifiable */
+  recoveryState: string;
+  evidenceComplete: boolean;
+}
+
+/** # 组内记录摘要（`DbzDeadLetterRecordSummaryVo`） */
+export interface DbzDeadLetterRecordSummaryVo {
+  id: Id;
+  groupId?: Id | null;
+  connectorId: Id;
+  connectorName: string;
+  topic: string;
+  recordKey: string;
+  partition?: number | null;
+  offset?: number | string | null;
+  errorCode: string;
+  errorFamily: string;
+  exceptionClass?: string | null;
+  exceptionMessage?: string | null;
+  dlqTopic?: string | null;
+  dlqPartition?: number | null;
+  dlqOffset?: number | string | null;
+  evidenceComplete: boolean;
+  payloadTruncated?: boolean | null;
+  stacktraceTruncated?: boolean | null;
+  failureCategory: DeadLetterFailureCategory;
+  failureSubtype: DeadLetterFailureSubtype;
+  canEditPayload: boolean;
+  reason: string;
+  status: DeadLetterStatus;
+  lastRetrySuccess?: boolean | null;
+  lastRetryMs?: string | number | null;
+  lastRetryMessage?: string | null;
+  retryCount: number;
+  firstSeenMs: string | number;
+  lastSeenMs: string | number;
+  handledBy?: Id | null;
+  handledMs?: string | number | null;
+  remark?: string | null;
+}
+
+/** # 不可变重投尝试（`DbzDeadLetterAttemptVo`） */
+export interface DbzDeadLetterAttemptVo {
+  id: Id;
+  deadLetterId: Id;
+  groupId?: Id | null;
+  attemptNo: number;
+  operatorId: Id;
+  /** original / modified */
+  payloadMode: string;
+  /** 仅 includePayload=true 时返回 */
+  payload?: unknown;
+  targetTopic: string;
+  targetPartition?: number | null;
+  /** 仅表示写回源 topic 成功/失败 */
+  success: boolean;
+  resultMessage: string;
+  createMs: string | number;
+}
+
+/** # 错误分析概览（`DbzDeadLetterOverviewVo`） */
+export interface DbzDeadLetterOverviewVo {
+  generatedAtMs: string | number;
+  last24hStartMs: string | number;
+  groupCount: number;
+  pendingGroupCount: number;
+  recordCount: number;
+  last24hEventCount: number;
+  pendingCount: number;
+  retriedCount: number;
+  discardedCount: number;
+  manualHandledCount: number;
+  retryAttemptCount: number;
+  unverifiableRecoveryGroupCount: number;
+  evidenceIncompleteGroupCount: number;
+  topGroups: DbzDeadLetterGroupVo[];
+}
+
+/** # 单台 Connect 的当前运行故障 */
+export interface DbzConnectRuntimeFaultsVo {
+  kafkaConnectId: Id;
+  kafkaConnectName: string;
+  /** false 表示查询失败或禁用，不能据此判定“无故障” */
+  available: boolean;
+  message?: string | null;
+  faults: DbzConnectRuntimeFaultVo[];
+}
+
+/** # 连接器或任务的当前异常，不持久化 */
+export interface DbzConnectRuntimeFaultVo {
+  connectorName: string;
+  connectorId?: Id | null;
+  /** source / sink / unknown */
+  connectorType: string;
+  /** connector / task */
+  scope: string;
+  taskId?: number | null;
+  workerId?: string | null;
+  state: string;
+  trace?: string | null;
+  traceSummary?: string | null;
+}
+
+/** # 所有 Connect 的运行故障响应 */
+export interface DbzDeadLetterRuntimeFaultsVo {
+  checkedMs: string | number;
+  faultCount: number;
+  unavailableConnectCount: number;
+  connects: DbzConnectRuntimeFaultsVo[];
 }
 
 /** # 待处理死信计数（`DbzDeadLetterCountVo`） */

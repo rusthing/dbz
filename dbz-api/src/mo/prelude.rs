@@ -3,6 +3,8 @@
 pub use super::dbz_control_plane_edge_layout::Entity as DbzControlPlaneEdgeLayout;
 pub use super::dbz_control_plane_layout::Entity as DbzControlPlaneLayout;
 pub use super::dbz_dead_letter::Entity as DbzDeadLetter;
+pub use super::dbz_dead_letter_group::Entity as DbzDeadLetterGroup;
+pub use super::dbz_dead_letter_retry::Entity as DbzDeadLetterRetry;
 pub use super::dbz_dead_letter_tombstone::Entity as DbzDeadLetterTombstone;
 pub use super::dbz_delete_audit::Entity as DbzDeleteAudit;
 pub use super::dbz_kafka_broker::Entity as DbzKafkaBroker;

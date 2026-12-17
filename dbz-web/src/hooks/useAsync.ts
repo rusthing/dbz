@@ -12,13 +12,13 @@ export interface AsyncState<T> {
   setData: (updater: (previous: T) => T) => void;
 }
 
-export function useAsync<T>(fetcher: () => Promise<T>, deps: unknown[], initial: T, queryKey = 'dbz-async'): AsyncState<T> {
+export function useAsync<T>(fetcher: () => Promise<T>, deps: unknown[], initial: T, queryKey = 'dbz-async', keepPrevious = true): AsyncState<T> {
   const client = useQueryClient();
   const [nonce, setNonce] = useState(0);
   const query = useQuery<T, ApiError>({
     queryKey: [queryKey, ...deps, nonce],
     queryFn: fetcher,
-    placeholderData: (previous) => previous,
+    placeholderData: keepPrevious ? (previous) => previous : undefined,
   });
   const [local, setLocal] = useState<T | null>(null);
   const dataRef = useRef<T>(query.data ?? initial);

@@ -1,5 +1,12 @@
 use robotech::macros::dao;
 
+impl DbzDeadLetterDao {
+    /// 为服务层的条件更新叠加本 DAO 已注册的数据范围规则。
+    pub(crate) fn scoped_condition(condition: Condition) -> Condition {
+        Self::__data_scope_condition(condition)
+    }
+}
+
 /// # 死信记录（Kafka Connect DLQ 镜像）
 ///
 /// 幂等键是 `(connector_id, topic, partition, offset)`：同一源 topic 可能被多条

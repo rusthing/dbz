@@ -71,6 +71,28 @@ pub struct DbzDeadLetterVo {
     pub create_ms: i64,
     /// 更新时间戳（毫秒）
     pub update_ms: i64,
+    /// 归因问题组；历史数据在迁移回填后通常有值，分析写入降级时可能为空
+    pub group_id: Option<U64>,
+    /// 稳定错误码；历史回填为 legacy
+    pub error_code: String,
+    /// 错误族；历史回填为 legacy
+    pub error_family: String,
+    /// DLQ 异常类名
+    pub exception_class: Option<String>,
+    /// DLQ 异常消息
+    pub exception_message: Option<String>,
+    /// 本条 DLQ 记录所在 topic
+    pub dlq_topic: Option<String>,
+    /// 本条 DLQ 记录分区；历史缺失时为空
+    pub dlq_partition: Option<i32>,
+    /// 本条 DLQ 记录 offset；历史缺失时为空
+    pub dlq_offset: Option<i64>,
+    /// 异常上下文与 DLQ 坐标是否完整；历史回填为 false
+    pub evidence_complete: bool,
+    /// 原始报文是否被截断；历史未知为 null。截断报文不能作为完整原文直接重投
+    pub payload_truncated: Option<bool>,
+    /// 堆栈是否被截断；历史未知为 null
+    pub stacktrace_truncated: Option<bool>,
 }
 
 /// # 单条重投结果
