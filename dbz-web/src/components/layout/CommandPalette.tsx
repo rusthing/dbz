@@ -181,7 +181,7 @@ export function CommandPalette({
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-start justify-center p-4 pt-[12vh]">
-      <div className="absolute inset-0 animate-fade bg-ink/25" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 animate-fade bg-scrim" onClick={onClose} aria-hidden />
       <div
         role="dialog"
         aria-modal="true"

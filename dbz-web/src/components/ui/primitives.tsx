@@ -227,7 +227,7 @@ export function Switch({
       {text && <span className="pointer-events-none whitespace-nowrap">{text}</span>}
       <span
         className={cn(
-          "absolute top-1/2 -translate-y-1/2 rounded-full bg-white shadow transition-[left,right]",
+          "absolute top-1/2 -translate-y-1/2 rounded-full bg-switch-knob shadow transition-[left,right]",
           size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4",
           checked ? "right-[2px]" : "left-[2px]",
         )}

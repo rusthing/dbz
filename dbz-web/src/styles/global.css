@@ -95,6 +95,7 @@
   --color-guide: #424242;
   --color-focus: #4096ff;
   --color-row-hover: #2a2a2a;
+  --color-scrim: rgb(0 0 0 / 58%);
 }
 
 /* 只有独立站（#root 带应用类名）才撑满 html/body。

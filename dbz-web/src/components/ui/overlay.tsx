@@ -488,13 +488,13 @@ function DialogFrame({
 
   return variant === "modal" ? (
     <div
-      className="animate-fade fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-ink/35 px-4 py-10"
+      className="animate-fade fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-scrim px-4 py-10"
       onClick={dismissable ? onClose : undefined}
     >
       {panel}
     </div>
   ) : (
-    <div className="fixed inset-0 z-[60] bg-ink/35" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] bg-scrim" onClick={onClose}>
       {panel}
     </div>
   );

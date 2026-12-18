@@ -498,7 +498,7 @@ export function AppShell() {
     <div className="flex h-full min-h-0 bg-canvas">
       {/* 移动端遮罩 */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 bg-ink/35 lg:hidden" onClick={() => setMobileOpen(false)} />
+        <div className="fixed inset-0 z-40 bg-scrim lg:hidden" onClick={() => setMobileOpen(false)} />
       )}
 
       <aside
