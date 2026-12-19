@@ -6,7 +6,7 @@ import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo,
   useRef, useState, type ReactNode,
 } from "react";
-import { ChevronDown, ChevronUp, Maximize2, RefreshCw, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns3, Maximize2, RefreshCw, X } from "lucide-react";
 import { Button, Checkbox, EmptyState, Pagination, Spinner } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { ColumnType, ColumnsType, TablePagination, TableProps } from "./table-types";
@@ -214,16 +214,16 @@ export function SpecTable<T extends object>({
       <div data-spec-toolbar className="flex shrink-0 items-center gap-2 pb-2">
         {toolbarLeft}
         <div className="ml-auto flex items-center gap-1">
-          {pager && pager.total != null && <span className="mr-1 text-[11.5px] text-muted">共 {total} 条</span>}
-          {onReload && tools.includes("refresh") && <Button size="xs" variant="ghost" aria-label="刷新" icon={<RefreshCw size={13} />} onClick={onReload} />}
+          {onReload && tools.includes("refresh") && <Button size="xs" variant="ghost" aria-label="刷新数据" title="刷新数据" icon={<RefreshCw size={13} />} onClick={onReload} />}
           {tools.includes("columns") && (
             <div className="relative">
               <button
                 ref={columnTriggerRef} type="button" aria-label="列设置" aria-haspopup="dialog"
                 aria-expanded={columnMenu} aria-controls={columnPanelId}
-                className="inline-flex h-7 cursor-pointer select-none items-center justify-center gap-1 rounded-lg border border-transparent bg-transparent px-2 text-[12px] font-medium text-ink-soft transition-colors hover:bg-sunken"
+                className="inline-flex h-7 cursor-pointer select-none items-center size-7 justify-center rounded-md border border-transparent text-ink-soft transition-colors hover:bg-sunken"
                 onClick={() => setColumnMenu((v) => !v)}
-              >列设置</button>
+              title="列设置"
+              ><Columns3 size={14} /></button>
               {columnMenu && (
                 <div
                   ref={columnPanelRef} id={columnPanelId} role="dialog" aria-label="列设置" tabIndex={-1}
@@ -242,7 +242,7 @@ export function SpecTable<T extends object>({
               <option value="compact">紧凑</option><option value="normal">中等</option><option value="loose">宽松</option>
             </select>
           )}
-          {tools.includes("fullscreen") && <Button size="xs" variant="ghost" aria-label="全屏" icon={fullscreen ? <X size={13} /> : <Maximize2 size={13} />} onClick={() => setFullscreen((v) => !v)} />}
+          {tools.includes("fullscreen") && <Button size="xs" variant="ghost" aria-label={fullscreen ? "退出全屏" : "全屏"} title={fullscreen ? "退出全屏" : "全屏"} icon={fullscreen ? <X size={13} /> : <Maximize2 size={13} />} onClick={() => setFullscreen((v) => !v)} />}
         </div>
       </div>
 
@@ -314,6 +314,11 @@ export function SpecTable<T extends object>({
           </table>
         </ResizeContext.Provider>
       </div>
+      {!pager && (
+        <div className="flex shrink-0 items-center border-t border-line px-3 py-2 text-[12px] text-muted">
+          <span>共 {total} 条</span>
+        </div>
+      )}
       {pager && (
         <div data-spec-pager className="shrink-0">
           <Pagination

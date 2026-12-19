@@ -1,38 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  GripVertical,
-  Plus,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, GripVertical, Plus, SquarePen, Trash2, X } from "lucide-react";
 import { crudApi } from "@/lib/crud-api";
 import type { CrudApi } from "@/lib/crud-api";
 import type { FormValues, PageQuery, TreeDeletePreview } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
-import {
-  Button,
-  EmptyState,
-  ErrorBlock,
-  Field,
-  Input,
-  LoadingBlock,
-  PageHeader,
-  Pagination,
-  SearchInput,
-  Select,
-  Switch,
-  Textarea,
-} from "@/components/ui/primitives";
+import { Button, EmptyState, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Pagination, ResetFiltersButton, SearchInput, Select, Switch, Textarea } from "@/components/ui/primitives";
 import { Modal, useBodyScrollLock, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
+import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
 import {
   DENSITY_ACTION_CELL_CLASS,
   DENSITY_CELL_CLASS,
@@ -1476,18 +1453,13 @@ export function CrudPage<T extends { id: string }>({
               {filterBarExtra}
 
               {hasActiveFilters && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
+                // 重置紧跟在条件后，只保留惯用的回转箭头图标 + hint（与页面级重置共用同一颗组件）。
+                <ResetFiltersButton
+                  onReset={() => {
                     clearKeyword();
                     clearFilters();
                   }}
-                  title="清空关键字与全部筛选条件并回到第一页"
-                >
-                  <X size={13} /> 重置
-                </Button>
+                />
               )}
             </div>
 
@@ -1507,32 +1479,13 @@ export function CrudPage<T extends { id: string }>({
                   <X size={10} className="shrink-0 opacity-60" />
                 </button>
               )}
-              <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-muted sm:inline">
-                共 {total} 条
-              </span>
               {isTreeTable && allTreeKeys.length > 0 && (
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={expandAllTree}
-                    disabled={allTreeOpen}
-                    aria-label="展开所有节点"
-                    title="展开所有节点"
-                    className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
-                  >
-                    <ChevronsUpDown size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={collapseAllTree}
-                    disabled={allTreeClosed}
-                    aria-label="收起所有节点"
-                    title="收起所有节点"
-                    className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent disabled:hover:text-muted/35"
-                  >
-                    <ChevronsDownUp size={14} />
-                  </button>
-                </div>
+                <TreeExpandControls
+                  allExpanded={allTreeOpen}
+                  allCollapsed={allTreeClosed}
+                  onExpandAll={expandAllTree}
+                  onCollapseAll={collapseAllTree}
+                />
               )}
               <TableTools
                 columns={businessColumns.map((column) => ({ key: column.key, label: column.label }))}
@@ -1848,21 +1801,28 @@ export function CrudPage<T extends { id: string }>({
                               canCreate,
                             })}
                             {canEdit && (
-                              <Button size="sm" variant="ghost" onClick={() => void openEdit(row)}>
-                                编辑
-                              </Button>
+                              // 操作列只放图标 + hint：文字按钮在窄屏会把操作列撑到 300px 以上，
+                              // 挤压开关列固定位置；完整含义交给 title / aria-label。
+                              <button
+                                type="button"
+                                onClick={() => void openEdit(row)}
+                                aria-label={`编辑「${itemLabel(row)}」`}
+                                title={`编辑「${itemLabel(row)}」`}
+                                className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
+                              >
+                                <SquarePen size={14} />
+                              </button>
                             )}
                             {canDelete && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="text-danger hover:bg-danger-soft"
+                              <button
+                                type="button"
                                 onClick={() => void remove(row)}
                                 aria-label={`删除「${itemLabel(row)}」`}
                                 title={`删除「${itemLabel(row)}」`}
+                                className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
                               >
-                                <Trash2 size={13} />
-                              </Button>
+                                <Trash2 size={14} />
+                              </button>
                             )}
                           </div>
                         </td>
@@ -1874,7 +1834,9 @@ export function CrudPage<T extends { id: string }>({
             </div>
 
           {/* 分页固定在卡片底部，不随表格区滚动；树形表整棵树常驻，不分页 */}
-          {!isTreeTable && (
+          {/* 分页固定在卡片底部，不随表格区滚动；树形表整棵树常驻，不分页。
+              条数只在这里出现一次，左上角工具栏不再重复显示「共 N 条」。 */}
+          {!isTreeTable ? (
             <div className="shrink-0">
               <Pagination
                 page={page}
@@ -1886,6 +1848,12 @@ export function CrudPage<T extends { id: string }>({
                   setPage(1);
                 }}
               />
+            </div>
+          ) : (
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+              <div className="text-[12px] text-muted">
+                共 <span className="tnum text-ink-soft">{total}</span> 条
+              </div>
             </div>
           )}
         </section>

@@ -42,6 +42,7 @@ import GroupDrawer, { type DeadLetterActionTarget } from './GroupDrawer';
 import RecordDrawer from './RecordDrawer';
 import RuntimeFaults from './RuntimeFaults';
 import { CopyButton, ErrorBlock, payloadText } from './evidence';
+import { ResetFiltersButton } from '@/components/ui/primitives';
 
 const STATUS_PENDING: DeadLetterStatus = 0;
 const STATUS_MANUAL: DeadLetterStatus = 3;
@@ -658,7 +659,7 @@ export default function DeadLetterPage() {
                   <Select allowClear aria-label="死信状态" placeholder="状态" style={{ width: 120 }} options={dicOptions(deadLetterStatusDic)} value={draft.status} onChange={(value: DeadLetterStatus | undefined) => changeFilter({ status: value })} />
                   <Input.Search allowClear placeholder="失败原因关键字" style={{ width: 200 }} value={draft.reason ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, reason: event.target.value }))} onClear={() => changeFilter({ reason: '' })} onSearch={() => applyFilters(draft)} />
                   <Button type={advancedCount > 0 ? 'primary' : 'default'} icon={<FilterOutlined />} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((open) => !open)}>更多筛选{advancedCount > 0 ? ` (${advancedCount})` : ''}</Button>
-                  <Button onClick={resetFilters}>重置</Button>
+                  <ResetFiltersButton onReset={resetFilters} />
                 </div>
 
                 {advancedOpen && (

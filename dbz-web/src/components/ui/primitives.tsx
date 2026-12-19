@@ -729,31 +729,60 @@ export function Divider({ className }: { className?: string }) {
 }
 
 /**
- * 工具栏右侧的「查询 / 重置」。
+ * 工具栏里的「重置」。
  *
- * 选择类筛选项改了就生效，无需点查询；查询主要服务于文本关键字（回车等价）。
- * 筛选行不放「刷新」：表格级刷新统一由右上角表格工具条（CrudPage 的 TableTools）
- * 提供，同一行不重复摆语义相近的按钮。吸在右边缘，条件多时横向滚动也不会被滚出可视区。
+ * 统一规范：条件改动即生效（关键字 350ms 防抖 + 回车立即提交），不再摆「查询」按钮；
+ * 重置紧跟在条件后面，只留惯用的回转箭头图标 + hint（title/aria-label），不占条件区宽度。
+ * 筛选行也不放「刷新」：表格级刷新统一由右上角表格工具条提供。
  */
+/**
+ * 筛选区「重置」：只用惯用的回转箭头图标 + hint。
+ *
+ * 统一规范：重置紧跟在条件之后、不写字、不进「更多」；hint 同时给 title 与 aria-label，
+ * 让鼠标悬停和读屏都能说清楚它做什么。
+ */
+export function ResetFiltersButton({
+  onReset,
+  disabled,
+  label = "重置关键字与筛选条件",
+  className,
+}: {
+  onReset: () => void;
+  disabled?: boolean;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onReset}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40",
+        className,
+      )}
+    >
+      <RotateCcw size={14} />
+    </button>
+  );
+}
+
 export function QueryActions({
-  onQuery,
   onReset,
   resetDisabled,
   className,
 }: {
-  onQuery: () => void;
+  /** 兼容旧调用：条件已即时生效，此参数不再渲染查询按钮 */
+  onQuery?: () => void;
   onReset: () => void;
   resetDisabled?: boolean;
   className?: string;
 }) {
   return (
-    <div className={cn("sticky right-0 z-10 flex shrink-0 items-center gap-1.5 bg-surface pl-2", className)}>
-      <Button size="sm" variant="primary" icon={<Search size={13} />} onClick={onQuery}>
-        查询
-      </Button>
-      <Button size="sm" variant="ghost" icon={<RotateCcw size={13} />} disabled={resetDisabled} onClick={onReset}>
-        重置
-      </Button>
+    <div className={cn("flex shrink-0 items-center gap-1.5", className)}>
+      <ResetFiltersButton onReset={onReset} disabled={resetDisabled} />
     </div>
   );
 }

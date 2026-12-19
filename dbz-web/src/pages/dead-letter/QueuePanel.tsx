@@ -1,5 +1,6 @@
 /** 问题队列：紧凑概览、组合筛选、问题组分页；完整证据在抽屉中逐级打开。 */
 import { Alert, Button, DatePicker, Input, InputNumber, Select, Tag, Tooltip, Typography } from '@/components/legacy-ui';
+import { ResetFiltersButton } from '@/components/ui/primitives';
 import { FilterOutlined, ReloadOutlined, WarningOutlined } from '@/components/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
@@ -368,7 +369,7 @@ export default function QueuePanel({
           aria-expanded={advancedOpen}
           onClick={() => setAdvancedOpen((open) => !open)}
         >更多筛选{advancedCount > 0 ? ` (${advancedCount})` : ''}</Button>
-        <Button onClick={reset}>重置</Button>
+        <ResetFiltersButton onReset={reset} />
         <span className="dbz-toolbar-spacer" />
         <Button icon={<ReloadOutlined />} loading={syncing} onClick={onSync}>同步 DLQ</Button>
         <Button icon={<ReloadOutlined />} loading={groups.loading} onClick={groups.reload}>刷新问题</Button>
