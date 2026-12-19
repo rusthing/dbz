@@ -6,6 +6,7 @@ import {
   buildNavSections,
   findNavTrail,
   groupNodeIds,
+  iconOf,
   sectionNodes,
 } from "@/components/layout/nav";
 import { CommandPalette } from "@/components/layout/CommandPalette";
@@ -28,7 +29,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  ShieldCheck,
   UserCircle,
   X,
 } from "lucide-react";
@@ -111,7 +111,7 @@ function AccountMenu({
           className="absolute right-0 top-[calc(100%+6px)] z-40 w-[190px] overflow-hidden rounded-[12px] border border-line bg-surface py-1 shadow-panel"
         >
           <Link to="/profile" role="menuitem" className={MENU_ITEM_CLASS} onClick={() => setOpen(false)}>
-            <UserCircle size={14} className="text-muted" /> 个人中心 / 修改口令
+            <UserCircle size={14} className="text-muted" /> {appConfig.profileLabel ?? "个人中心 / 修改口令"}
           </Link>
           <div className="my-1 border-t border-line" />
           <button
@@ -407,6 +407,10 @@ export function AppShell() {
   // 应用目录：既给分组标题用，也用来按 APP_CODE 定位本端 appId。
   // /auth/me 下发的是当前账号有权看到的全部菜单（平台管理员能拿到十几个应用），
   // 本壳只显示自己应用那棵，否则 overview 等重名组件会把别的应用入口带进侧栏。
+  // 品牌图标按 app.config 的图标名取，侧栏不再因为各家图标不同而被端覆盖
+  const BrandIcon = iconOf(appConfig.brandIcon ?? "shield-check");
+  const brandGlyph = <BrandIcon size={16} />;
+
   const appsQuery = useShellApps(Boolean(authz?.menus?.length));
   const { navigationMenus: scopedMenus } = useScopedAppMenus(
     authz?.menus,
@@ -515,7 +519,7 @@ export function AppShell() {
           )}
         >
           <div className={cn("flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-on-accent", collapsed && "lg:hidden")}>
-            <ShieldCheck size={16} />
+            {brandGlyph}
           </div>
           <div className={cn("min-w-0 flex-1", collapsed && "lg:hidden")}>
             <div className="text-[13.5px] font-semibold leading-tight text-ink">{appConfig.brandName}</div>
@@ -785,7 +789,7 @@ export function AppShell() {
         onClose={() => setPaletteOpen(false)}
         brand={appConfig.commandBrand}
         // adm 是多应用管理与路由宿主，命令面板保留跨应用跳转；业务壳只传本应用菜单。
-        menus={appConfig.code === "adm" ? authz?.menus ?? [] : scopedMenus}
+        menus={appConfig.crossShellPalette ? authz?.menus ?? [] : scopedMenus}
       />
     </div>
   );

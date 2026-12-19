@@ -2,11 +2,14 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   AppWindow,
+  Bell,
   BookOpen,
   Boxes,
   Building2,
   CalendarClock,
+  Database,
   FileText,
+  FlaskConical,
   FolderOpen,
   FolderTree,
   Gauge,
@@ -14,6 +17,8 @@ import {
   IdCard,
   KeyRound,
   Layers,
+  Link2,
+  ListFilter,
   LayoutGrid,
   LayoutTemplate,
   Clock3,
@@ -23,8 +28,14 @@ import {
   Lock,
   LogIn,
   Menu as MenuIcon,
+  MapPinned,
+  Navigation,
   Network,
+  Nfc,
+  Radar,
+  RadioTower,
   ScrollText,
+  Shapes,
   Server,
   Settings,
   Shield,
@@ -34,13 +45,26 @@ import {
   UserCircle,
   UserRound,
   Users,
+  Zap,
 } from "lucide-react";
 import type { AdmMenuContract } from "@/lib/adm-contract";
 import { crossShellUrlOf, isCrossShell } from "@/lib/shell";
 import { shortId } from "@/lib/utils";
 
-/** 各端自己的页面注册表通过此函数注入，不能由 kit 写死 adm registry。 */
+/** 各端自己的页面注册表通过 app-navigation 注入，避免 kit 反向依赖业务 registry。 */
 export type ComponentRegistrar = (component?: string) => boolean;
+
+/**
+ * 菜单路径解析扩展点：各端可注册自己的历史路径兼容规则（例如「两个菜单共用同一 path，
+ * 侧栏给其中一个换成别名」）。返回 undefined 表示不改写。不注册就按菜单原始 path 走。
+ */
+export type MenuPathResolver = (component: string | undefined, path: string) => string | undefined;
+
+let menuPathResolver: MenuPathResolver | null = null;
+
+export function configureMenuPathResolver(resolver: MenuPathResolver | null): void {
+  menuPathResolver = resolver;
+}
 
 let componentRegistrar: ComponentRegistrar | null = null;
 
@@ -100,14 +124,9 @@ export interface NavAppInfo {
  * registry 判断「是否已登记组件」剪不掉别的应用的入口，侧栏就冒出一堆
  * 「应用 10」「应用 15」分组，点进去还是错的页面。
  *
- * 每个壳只应显示 `appId` 属于自己的那棵菜单树：普通独立应用是自己的本体菜单，
- * 聚合应用则是挂在自己名下的引用行（其 appId 同样是聚合壳自己的 id，来源应用
- * 记在 refAppId，由 buildNavTree/isCrossShell 决定跳转）。所以只按 `appId`
- * 过滤即可，不需要为引用行开口子。本壳 appId 由调用方按 `APP_CODE` 从应用
- * 目录查出后传入。
- *
- * `selfAppId` 留空（尚未查到 / 老调用方不传）时原样返回，保持历史行为，
- * 不因为应用目录一次加载失败就把侧栏清空。
+ * 每个壳只应显示 `appId` 属于自己的那棵菜单树。本壳 appId 由调用方按
+ * `APP_CODE` 从应用目录查出后传入；留空（目录尚未加载 / 加载失败）时
+ * 原样返回，保持历史行为，不把侧栏清空。
  */
 export function scopeMenusToApp<T extends { appId: string }>(
   menus: T[],
@@ -115,6 +134,18 @@ export function scopeMenusToApp<T extends { appId: string }>(
 ): T[] {
   if (!selfAppId) return menus;
   return menus.filter((menu) => menu.appId === selfAppId);
+}
+
+/**
+ * 开发 ephemeral 菜单的 appId 就是 appConfig.code，而真实数据库菜单使用雪花 id。
+ * 只有整棵树都属于本端 code 时才在目录缺失时保留；混合 / 真实菜单不得按 code 误过滤。
+ */
+export function shouldKeepEphemeralMenus(
+  menus: ReadonlyArray<{ appId: string }>,
+  appCode: string,
+  ephemeral: boolean | undefined,
+): boolean {
+  return Boolean(ephemeral && menus.length > 0 && menus.every((menu) => menu.appId === appCode));
 }
 
 /**
@@ -168,6 +199,19 @@ const ICONS: Record<string, LucideIcon> = {
   cpu: Cpu,
   "list-checks": ListChecks,
   "clock-3": Clock3,
+  // 人员定位（dtw-web）的菜单图标：目录四个、页面十五个，缺一个就退回默认图标
+  radar: Radar,
+  "map-pinned": MapPinned,
+  shapes: Shapes,
+  bell: Bell,
+  "list-filter": ListFilter,
+  database: Database,
+  "radio-tower": RadioTower,
+  nfc: Nfc,
+  "link-2": Link2,
+  "flask-conical": FlaskConical,
+  zap: Zap,
+  navigation: Navigation,
 };
 
 /** 图标名白名单：菜单表单的图标下拉只能从这些值里选，避免自由文本写出无效图标。 */
@@ -222,7 +266,7 @@ export function buildNavTree(menus: AdmMenuContract[]): NavNode[] {
     nodes.set(menu.id, {
       id: menu.id,
       label: menu.name,
-      path: menu.path || "/",
+      path: menuPathResolver?.(menu.component || undefined, menu.path || "/") ?? (menu.path || "/"),
       icon: iconOf(menu.icon),
       component: menu.component || undefined,
       linkType: menu.linkType,

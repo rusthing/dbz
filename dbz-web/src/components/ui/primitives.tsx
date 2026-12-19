@@ -1,77 +1,78 @@
-import type {
-  ButtonHTMLAttributes,
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
+import {
+  forwardRef,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Loader2,
+  RotateCcw,
+  Search,
+  X,
+} from "lucide-react";
 import { cn, copyText } from "@/lib/utils";
-import { Check, ChevronLeft, ChevronRight, Copy, Inbox, Loader2, LoaderCircle, RotateCcw, Search, X } from "lucide-react";
+import { readableTextColor } from "@/lib/color";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "soft";
-type Size = "xs" | "sm" | "md";
+/* ---------------------------------------------------------------- Button */
 
-const variantClass: Record<Variant, string> = {
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "soft";
+type ButtonSize = "xs" | "sm" | "md";
+
+const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-accent text-on-accent border-transparent hover:bg-accent-strong disabled:bg-accent/50",
+    "bg-accent text-on-accent shadow-[0_1px_0_rgb(255_255_255/20%)_inset] hover:bg-accent-strong disabled:bg-accent/55",
   secondary:
-    "bg-surface text-ink border-line-strong hover:bg-sunken disabled:text-muted",
-  ghost: "bg-transparent text-ink-soft border-transparent hover:bg-sunken",
-  danger:
-    "bg-danger text-on-danger border-transparent hover:bg-danger/90 disabled:bg-danger/50",
-  soft: "bg-accent-soft text-accent-strong border-transparent hover:bg-accent/15",
+    "border border-line-strong bg-surface text-ink hover:border-line-strong hover:bg-sunken disabled:text-muted",
+  ghost: "text-ink-soft hover:bg-sunken disabled:text-muted",
+  danger: "border border-danger/25 bg-danger-soft text-danger hover:border-danger/45",
+  soft: "bg-accent-soft text-accent hover:bg-accent/15",
 };
 
-const sizeClass: Record<Size, string> = {
-  // 行内小按钮保持紧凑，但高度不低于 32px，触摸端更容易点中。
-  // xs 只给分页 / 标签栏这类成排出现的小按钮用；触控端由调用方按需补 min-h。
-  xs: "h-7 px-2 text-[12px] gap-1",
-  sm: "h-8 px-2.5 text-[12px] gap-1.5",
-  md: "h-9 px-3.5 text-[13px] gap-2",
+const BUTTON_SIZES: Record<ButtonSize, string> = {
+  xs: "h-7 gap-1 rounded-md px-2 text-[12px]",
+  sm: "h-8 gap-1.5 rounded-md px-2.5 text-[12.5px]",
+  md: "h-9 gap-2 rounded-lg px-3.5 text-[13px]",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
-  /** 提交中：按钮禁用并在原 icon 位置转圈，文案由调用方决定（如「处理中…」） */
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   loading?: boolean;
-  /** 前置图标；loading 时会被转圈替代 */
   icon?: ReactNode;
+  /** 后置图标（如「下一步 →」）；loading 时不会被替代 */
   iconRight?: ReactNode;
 }
 
-export function Button({
-  variant = "secondary",
-  size = "md",
-  loading = false,
-  icon,
-  iconRight,
-  className,
-  children,
-  disabled,
-  type = "button",
-  ...props
-}: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = "secondary", size = "sm", loading, icon, iconRight, className, children, disabled, type = "button", ...rest },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type={type}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex select-none items-center justify-center whitespace-nowrap rounded-lg border font-medium transition-colors",
-        "disabled:cursor-not-allowed disabled:opacity-50",
-        variantClass[variant],
-        sizeClass[size],
+        "inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition-[background,border-color,color,box-shadow] duration-150 disabled:cursor-not-allowed",
+        BUTTON_VARIANTS[variant],
+        BUTTON_SIZES[size],
         className,
       )}
-      {...props}
+      {...rest}
     >
-      {loading ? <Loader2 size={14} className="animate-spin" /> : icon}
+      {loading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : icon}
       {children}
       {iconRight}
     </button>
   );
-}
+});
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** 无障碍名称，同时作为 title */
@@ -88,7 +89,7 @@ export function IconButton({
   className,
   children,
   type = "button",
-  ...props
+  ...rest
 }: IconButtonProps) {
   return (
     <button
@@ -102,7 +103,7 @@ export function IconButton({
         "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent",
         className,
       )}
-      {...props}
+      {...rest}
     >
       {children}
     </button>
@@ -110,19 +111,11 @@ export function IconButton({
 }
 
 /** 复制按钮：ID / cron / JSON 到处都需要，点一下给个明确反馈 */
-export function CopyButton({
-  value,
-  label = "复制",
-  className,
-}: {
-  value: string;
-  label?: string;
-  className?: string;
-}) {
+export function CopyButton({ value, label = "复制", className }: { value: string; label?: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1_400);
+    const timer = window.setTimeout(() => setCopied(false), 1400);
     return () => window.clearTimeout(timer);
   }, [copied]);
 
@@ -145,45 +138,177 @@ export function CopyButton({
   );
 }
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+/* ---------------------------------------------------------------- Inputs */
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
+  function Input({ className, ...rest }, ref) {
+    return (
+      <input
+        ref={ref}
+        className={cn(
+          "h-8 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-ink transition-colors placeholder:text-muted/80 hover:border-line-strong focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted",
+          className,
+        )}
+        {...rest}
+      />
+    );
+  },
+);
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
+  function Textarea({ className, ...rest }, ref) {
+    return (
+      <textarea
+        ref={ref}
+        className={cn(
+          "w-full resize-y rounded-md border border-line bg-surface px-2.5 py-2 font-mono text-[12.5px] leading-5 text-ink transition-colors placeholder:text-muted/80 hover:border-line-strong focus:border-accent focus:outline-none disabled:bg-sunken",
+          className,
+        )}
+        {...rest}
+      />
+    );
+  },
+);
+
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
+  function Select({ className, children, ...rest }, ref) {
+    return (
+      <select
+        ref={ref}
+        className={cn(
+          "h-8 w-full appearance-none rounded-md border border-line bg-surface bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237c828d' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")] bg-[right_8px_center] bg-no-repeat px-2.5 pr-7 text-[13px] text-ink transition-colors hover:border-line-strong focus:border-accent focus:outline-none disabled:bg-sunken disabled:text-muted",
+          className,
+        )}
+        {...rest}
+      >
+        {children}
+      </select>
+    );
+  },
+);
+
+/**
+ * 关键字搜索框：带放大镜与 × 清除（非受控空值时不出 ×）。
+ *
+ * 及时查询：输入停顿 350ms 自动提交一次（等价回车），列表页不再需要「查询」按钮。
+ * 回车仍立即提交并取消在途定时器，避免 350ms 后旧值把即时结果覆盖回去。
+ */
+export function SearchInput({
+  value,
+  onChange,
+  placeholder = "搜索…",
+  className,
+  onEnter,
+  onEscape,
+  ariaLabel,
+  size = "sm",
+  live = true,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+  /** 高度档：`sm`（工具栏，32px）/ `md`（表单行，36px，与 Input 默认高度齐平） */
+  size?: "sm" | "md";
+  /** 回车即查询；清空时也会调用一次，入参为空串（调用方 state 尚未更新时用它兜底） */
+  onEnter?: (value?: string) => void;
+  /** Esc 清空：键盘用户不必去够右上角的清除按钮 */
+  onEscape?: () => void;
+  ariaLabel?: string;
+  /** 输入停顿即提交（默认开）；确认类输入框可关掉，只用回车提交。 */
+  live?: boolean;
+}) {
+  const timerRef = useRef<number | null>(null);
+  const cancelTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+  useEffect(() => cancelTimer, []);
+  const change = (next: string) => {
+    onChange(next);
+    if (!live || !onEnter) return;
+    cancelTimer();
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      onEnter(next);
+    }, 350);
+  };
   return (
-    <input
-      className={cn(
-        "h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink",
-        "placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15",
-        "disabled:cursor-not-allowed disabled:bg-sunken disabled:text-muted",
-        className,
-      )}
-      {...props}
-    />
+    <div className={cn("relative", className)}>
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" aria-hidden />
+      <input
+        value={value}
+        aria-label={ariaLabel ?? placeholder}
+        onChange={(event) => change(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            onEscape?.();
+            return;
+          }
+          // 中文输入法回车是「确认候选词」，不该顺带查一次
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            cancelTimer();
+            onEnter?.(value);
+          }
+        }}
+        placeholder={placeholder}
+        className={cn(
+          "w-full border bg-surface pl-8 pr-8 text-[13px] text-ink transition-colors placeholder:text-muted/80 hover:border-line-strong focus:border-accent focus:outline-none",
+          size === "sm" ? "h-8 rounded-md border-line" : "h-9 rounded-lg border-line-strong",
+        )}
+      />
+      {value ? (
+        <button
+          type="button"
+          aria-label="清除搜索"
+          onClick={() => {
+            cancelTimer();
+            onChange("");
+            onEscape?.();
+            onEnter?.("");
+          }}
+          className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink"
+        >
+          <X className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Checkbox({
+  checked,
+  indeterminate = false,
+  onChange,
+  label,
+  disabled,
+  className,
+}: {
+  checked: boolean;
+  /** 半选：树节点部分选中时由 ref 设置原生 indeterminate。 */
+  indeterminate?: boolean;
+  onChange: (checked: boolean) => void;
+  label?: ReactNode;
+  disabled?: boolean;
+  className?: string;
+}) {
   return (
-    <textarea
-      className={cn(
-        "min-h-[72px] w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[13px] leading-relaxed text-ink",
-        "placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select
-      className={cn(
-        "h-9 w-full appearance-none rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink",
-        "focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </select>
+    <label className={cn("inline-flex cursor-pointer items-center gap-2 text-[13px] text-ink-soft", disabled && "cursor-not-allowed opacity-60", className)}>
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        ref={(node) => {
+          if (node) node.indeterminate = indeterminate && !checked;
+        }}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-3.5 rounded border-line accent-[var(--color-accent)]"
+      />
+      {label}
+    </label>
   );
 }
 
@@ -191,6 +316,7 @@ export function Switch({
   checked,
   onChange,
   label,
+  ariaLabel,
   onText,
   offText,
   disabled,
@@ -199,6 +325,8 @@ export function Switch({
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  /** 无障碍名称：没有可见文字标签（只放在表格单元格里）时必填。 */
+  ariaLabel?: string;
   /** 开关轨道上的文字；不传则用 label。 */
   onText?: string;
   offText?: string;
@@ -213,7 +341,7 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label ?? text}
+      aria-label={ariaLabel ?? label ?? text}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
@@ -236,110 +364,56 @@ export function Switch({
   );
 }
 
-export function Checkbox({
-  checked,
-  indeterminate = false,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean;
-  /** 半选：子节点部分选中时由父节点展示，浏览器原生属性只能通过 ref 设置。 */
-  indeterminate?: boolean;
-  onChange: (checked: boolean) => void;
-  label?: ReactNode;
-  disabled?: boolean;
-}) {
-  return (
-    <label className={cn("inline-flex items-start gap-2 text-[13px] text-ink-soft", disabled && "opacity-60")}>
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        ref={(node) => {
-          if (node) node.indeterminate = indeterminate && !checked;
-        }}
-        onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--color-accent)]"
-      />
-      {label}
-    </label>
-  );
-}
-
 export function Field({
   label,
-  htmlFor,
-  required,
   hint,
   error,
-  extra,
-  className,
+  required,
   children,
+  className,
+  htmlFor,
+  extra,
 }: {
-  label?: ReactNode;
-  htmlFor?: string;
-  required?: boolean;
+  label: ReactNode;
   hint?: ReactNode;
-  error?: string | null;
-  /** label 右侧的补充控件（如「插入模板」）；放在 label 元素之外，避免误触焦点 */
-  extra?: ReactNode;
-  className?: string;
+  error?: ReactNode;
+  required?: boolean;
   children: ReactNode;
+  className?: string;
+  htmlFor?: string;
+  extra?: ReactNode;
 }) {
-  const labelText = (
-    <>
-      {label}
-      {required && <span className="ml-0.5 text-danger">*</span>}
-    </>
-  );
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      {(label || extra) && (
-        <div className="flex items-baseline justify-between gap-3">
-          {label ? (
-            htmlFor ? (
-              <label htmlFor={htmlFor} className="text-[12px] font-medium text-ink-soft">
-                {labelText}
-              </label>
-            ) : (
-              // 没给 htmlFor 时把整个控件包进 label：点 label 也能聚焦第一个控件，
-              // 复合控件（输入框 + 单位下拉）不必逐个找 id。
-              <span className="text-[12px] font-medium text-ink-soft">{labelText}</span>
-            )
-          ) : (
-            <span />
-          )}
-          {extra}
-        </div>
-      )}
-      {label && !htmlFor ? <label className="block">{children}</label> : children}
-      {hint && !error && <p className="text-[11.5px] leading-relaxed text-muted">{hint}</p>}
-      {error && <p className="text-[11.5px] leading-relaxed text-danger">{error}</p>}
+    <div className={cn("flex flex-col gap-1", className)}>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={htmlFor} className="text-[12px] font-medium text-ink-soft">
+          {label}
+          {required ? <span className="ml-0.5 text-danger">*</span> : null}
+        </label>
+        {extra}
+      </div>
+      {children}
+      {error ? (
+        <p className="text-[11.5px] leading-4 text-danger">{error}</p>
+      ) : hint ? (
+        <p className="text-[11.5px] leading-4 text-muted">{hint}</p>
+      ) : null}
     </div>
   );
 }
 
-type BadgeTone = "neutral" | "accent" | "success" | "warn" | "danger" | "info" | "violet";
+/* ---------------------------------------------------------------- Badge */
 
-const badgeTones: Record<BadgeTone, string> = {
-  neutral: "bg-sunken text-ink-soft border-line",
-  accent: "bg-accent-soft text-accent-strong border-transparent",
-  success: "bg-success-soft text-success border-transparent",
-  warn: "bg-warn-soft text-warn border-transparent",
-  danger: "bg-danger-soft text-danger border-transparent",
-  info: "bg-info-soft text-info border-transparent",
-  violet: "bg-violet-soft text-violet border-transparent",
-};
+export type Tone = "neutral" | "accent" | "success" | "warn" | "danger" | "info" | "violet";
 
-const badgeDots: Record<BadgeTone, string> = {
-  neutral: "bg-muted",
-  accent: "bg-accent",
-  success: "bg-success",
-  warn: "bg-warn",
-  danger: "bg-danger",
-  info: "bg-info",
-  violet: "bg-violet",
+const TONES: Record<Tone, string> = {
+  neutral: "border-line bg-sunken text-ink-soft",
+  accent: "border-accent/20 bg-accent-soft text-accent",
+  success: "border-success/20 bg-success-soft text-success",
+  warn: "border-warn/20 bg-warn-soft text-warn",
+  danger: "border-danger/20 bg-danger-soft text-danger",
+  info: "border-info/20 bg-info-soft text-info",
+  violet: "border-violet/20 bg-violet-soft text-violet",
 };
 
 export function Badge({
@@ -349,8 +423,9 @@ export function Badge({
   dot,
   pulse,
   mono,
+  color,
 }: {
-  tone?: BadgeTone;
+  tone?: Tone;
   children: ReactNode;
   className?: string;
   /** 前置状态圆点，颜色跟随 tone */
@@ -359,60 +434,116 @@ export function Badge({
   pulse?: boolean;
   /** 内容是 ID / cron / 字段名时用等宽字体 */
   mono?: boolean;
+  /** 规范聚集三色等固定语义色：合法 CSS 色值时内联覆盖 tone，非法则忽略。 */
+  color?: string;
 }) {
+  const safeColor = color && /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : undefined;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-medium leading-4",
+        "inline-flex h-5 items-center gap-1 rounded border px-1.5 leading-none font-medium",
         mono ? "font-mono text-[11px]" : "text-[11px]",
-        badgeTones[tone],
+        TONES[tone],
         className,
       )}
+      style={
+        safeColor
+          ? { color: safeColor, borderColor: `${safeColor}55`, background: `${safeColor}1a` }
+          : undefined
+      }
     >
-      {dot && (
+      {dot ? (
         <span className="relative inline-flex size-1.5">
-          <span
-            className={cn("size-1.5 rounded-full", badgeDots[tone], pulse && "live-dot relative")}
-          />
+          <span className={cn("size-1.5 rounded-full bg-current opacity-70", pulse && "live-dot relative")} />
         </span>
-      )}
+      ) : null}
       {children}
     </span>
   );
 }
 
+/**
+ * 标签渲染：
+ * - `color` 是标签字典颜色，作用在文字/描边/底色上（选择界面展示用）；
+ * - `swatch` 是区域颜色，显示为右侧色块（给 Unity 按标签渲染区域用），可空；为空时显示斜杠占位。
+ */
+export function TagPill({ label, color, swatch }: { label: string; color?: string; swatch?: string }) {
+  const safe = color && /^#[0-9a-f]{3,8}$/i.test(color) ? color : undefined;
+  const swatchSafe = swatch && /^#[0-9a-f]{3,8}$/i.test(swatch) ? swatch : undefined;
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded border px-1.5 text-[11px] leading-none font-medium",
+        !safe && "border-line bg-sunken text-ink-soft",
+      )}
+      style={safe ? { color: readableTextColor(safe), borderColor: `${safe}33`, backgroundColor: `${safe}14` } : undefined}
+    >
+      {label}
+      {swatch !== undefined ? (
+        <span
+          className="relative ml-1 flex size-2.5 shrink-0 items-center justify-center overflow-hidden rounded-sm border border-line-strong"
+          style={swatchSafe ? { backgroundColor: swatchSafe, borderColor: swatchSafe } : undefined}
+          title={swatchSafe ? `区域颜色 ${swatchSafe}` : "未设置区域颜色"}
+        >
+          {!swatchSafe ? <span className="absolute h-px w-[150%] rotate-45 bg-muted" /> : null}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/* ---------------------------------------------------------------- Layout bits */
+
+/**
+ * 面板：两种用法并存——
+ * - 带 `title` / `actions`：渲染内置头部 + 统一 `p-4` 内边距（adm-web 的用法）；
+ * - 只给 `children`：不接管内边距，由调用方自己排（表格页常在 `<Panel className="p-4">` 里再套表格）。
+ */
 export function Panel({
   title,
   description,
   actions,
-  children,
   className,
   bodyClassName,
+  fill,
+  fullscreen,
+  children,
 }: {
   title?: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
-  children: ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** 列表页主卡片：吃掉 main 的剩余高度，表格区在卡片内部滚动。 */
+  fill?: boolean;
+  /** 表格工具条上的「全屏」：卡片铺满视口，退出后回到原位。 */
+  fullscreen?: boolean;
+  children: ReactNode;
 }) {
+  const framed = Boolean(title || description || actions);
   return (
     <section
       className={cn(
-        "rounded-[14px] border border-line bg-surface shadow-panel",
+        "rounded-[var(--radius-panel)] border border-line bg-surface shadow-[var(--shadow-panel)]",
+        (fill || fullscreen) && "flex min-h-0 flex-1 flex-col",
+        fullscreen && "fixed inset-0 z-[70] rounded-none border-0 shadow-none",
         className,
       )}
     >
-      {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <div className="min-w-0">
-            {title && <h2 className="text-[13.5px] font-semibold text-ink">{title}</h2>}
-            {description && <p className="mt-0.5 text-[11.5px] text-muted">{description}</p>}
-          </div>
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-        </header>
+      {framed ? (
+        <>
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+            <div className="min-w-0">
+              {title ? <h2 className="text-[13.5px] font-semibold text-ink">{title}</h2> : null}
+              {description ? <p className="mt-0.5 text-[11.5px] text-muted">{description}</p> : null}
+            </div>
+            {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+          </header>
+          <div className={cn("min-h-0 p-4", fill && "flex flex-1 flex-col", bodyClassName)}>{children}</div>
+        </>
+      ) : (
+        children
       )}
-      <div className={cn("p-4", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -435,17 +566,15 @@ export function PanelHeader({
   className?: string;
 }) {
   return (
-    <header
-      className={cn("flex items-start justify-between gap-4 border-b border-line px-4 py-3", className)}
-    >
+    <header className={cn("flex items-start justify-between gap-4 border-b border-line px-4 py-3", className)}>
       <div className="flex min-w-0 items-start gap-2.5">
-        {icon && <span className="mt-[1px] text-muted">{icon}</span>}
+        {icon ? <span className="mt-[1px] text-muted">{icon}</span> : null}
         <div className="min-w-0">
           <h2 className="truncate text-[13.5px] font-semibold text-ink">{title}</h2>
-          {subtitle && <p className="mt-0.5 truncate text-[11.5px] text-muted">{subtitle}</p>}
+          {subtitle ? <p className="mt-0.5 truncate text-[11.5px] text-muted">{subtitle}</p> : null}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div> : null}
     </header>
   );
 }
@@ -465,20 +594,11 @@ export function PanelState({
   compact?: boolean;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center gap-2 text-center",
-        compact ? "px-4 py-8" : "px-6 py-14",
-      )}
-    >
-      {icon && (
-        <span className="mb-1 flex size-9 items-center justify-center rounded-full bg-sunken text-muted">
-          {icon}
-        </span>
-      )}
+    <div className={cn("flex flex-col items-center justify-center gap-2 text-center", compact ? "px-4 py-8" : "px-6 py-14")}>
+      {icon ? <span className="mb-1 flex size-9 items-center justify-center rounded-full bg-sunken text-muted">{icon}</span> : null}
       <p className="text-[13px] font-medium text-ink-soft">{title}</p>
-      {description && <p className="max-w-[360px] text-[12px] leading-relaxed text-muted">{description}</p>}
-      {action && <div className="mt-2">{action}</div>}
+      {description ? <p className="max-w-[360px] text-[12px] leading-relaxed text-muted">{description}</p> : null}
+      {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );
 }
@@ -513,202 +633,50 @@ export function StatCard({
     danger: "text-danger",
   }[accent];
   return (
-    <section
-      className={cn(
-        "flex flex-col justify-between rounded-[14px] border border-line bg-surface px-4 py-3.5 shadow-panel",
-        className,
-      )}
-    >
+    <section className={cn("flex flex-col justify-between rounded-[var(--radius-panel)] border border-line bg-surface px-4 py-3.5 shadow-[var(--shadow-panel)]", className)}>
       <div className="flex items-start justify-between gap-2">
         <span className="text-[11.5px] font-medium text-muted">{label}</span>
-        {icon && <span className="text-muted/70">{icon}</span>}
+        {icon ? <span className="text-muted/70">{icon}</span> : null}
       </div>
       <div className="mt-2.5 flex items-baseline gap-1.5">
-        <span className={cn("tnum text-[27px] font-semibold leading-none tracking-[-0.02em]", valueTone)}>
-          {value}
-        </span>
-        {suffix && <span className="text-[11.5px] text-muted">{suffix}</span>}
+        <span className={cn("tnum text-[27px] leading-none font-semibold tracking-[-0.02em]", valueTone)}>{value}</span>
+        {suffix ? <span className="text-[11.5px] text-muted">{suffix}</span> : null}
       </div>
-      {footer && <div className="mt-3 text-[11px] text-muted">{footer}</div>}
+      {footer ? <div className="mt-3 text-[11px] text-muted">{footer}</div> : null}
     </section>
   );
 }
 
-export function Spinner({ label }: { label?: string }) {
-  return (
-    <div className="flex items-center justify-center gap-2 py-10 text-[12.5px] text-muted">
-      <LoaderCircle size={16} className="animate-spin" />
-      {label ?? "加载中…"}
-    </div>
-  );
-}
-
-export function EmptyState({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description?: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
-      <Inbox size={26} className="text-muted/60" />
-      <p className="mt-3 text-[13px] font-medium text-ink">{title}</p>
-      {description && <p className="mt-1 max-w-md text-[12px] leading-relaxed text-muted">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
-    </div>
-  );
-}
-
+/**
+ * 页面标题：与 adm-web 同一套字阶（21px / 12.5px）。
+ * `subtitle` 与 `description` 是同一个位置，history 上两端各用了一个名字，都保留。
+ */
 export function PageHeader({
+  eyebrow,
   title,
   subtitle,
+  description,
   actions,
 }: {
+  eyebrow?: string;
   title: string;
   subtitle?: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
 }) {
+  const note = subtitle ?? description;
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-[21px] font-semibold leading-tight tracking-[-0.015em] text-ink">
-          {title}
-        </h1>
-        {/* 说明不设固定最大宽度：文案较长的页面（如用户管理）交给容器宽度，
-            在常见桌面宽度下保持单行；只有容器真的放不下时才换行。 */}
-        {subtitle && <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{subtitle}</p>}
+        {eyebrow ? <p className="mb-1 text-[11px] font-medium tracking-[0.14em] text-muted uppercase">{eyebrow}</p> : null}
+        <h1 className="text-[21px] leading-tight font-semibold tracking-[-0.015em] text-ink">{title}</h1>
+        {note ? <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{note}</p> : null}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
   );
 }
 
-export function Pagination({
-  page,
-  size,
-  total,
-  onChange,
-  onSizeChange,
-}: {
-  page: number;
-  size: number;
-  total: number;
-  onChange: (page: number) => void;
-  onSizeChange?: (size: number) => void;
-}) {
-  const pages = Math.max(1, Math.ceil(total / size));
-  const current = Math.min(page, pages);
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-2.5">
-      <div className="text-[12px] text-muted">
-        第 <span className="tnum text-ink-soft">{current}</span> /{" "}
-        <span className="tnum text-ink-soft">{pages}</span> 页 · 共{" "}
-        <span className="tnum text-ink-soft">{total}</span> 条
-      </div>
-      <div className="flex items-center gap-2">
-        {onSizeChange && (
-          <select
-            value={size}
-            onChange={(event) => onSizeChange(Number(event.target.value))}
-            className="h-7 rounded-md border border-line bg-surface px-1.5 text-[11.5px] text-ink-soft"
-          >
-            {[10, 20, 50, 100].map((option) => (
-              <option key={option} value={option}>
-                {option} 条/页
-              </option>
-            ))}
-          </select>
-        )}
-        <Button size="sm" variant="secondary" disabled={current <= 1} onClick={() => onChange(current - 1)}>
-          <ChevronLeft size={14} /> 上一页
-        </Button>
-        <Button size="sm" variant="secondary" disabled={current >= pages} onClick={() => onChange(current + 1)}>
-          下一页 <ChevronRight size={14} />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/* ---------------------------------------------------------------- 列表工具 */
-
-/**
- * 带清除按钮的搜索框（从 dtw-web 回灌）。
- *
- * 关键字框是列表页里唯一「回车即查询」的控件：下拉/日期改了就生效，关键字必须
- * 提交一次。把这三件事（图标、清除、回车）收在一个组件里，省得每页复制一遍
- * `onKeyDown` + 绝对定位图标，也避免有的页面 Enter 没反应。
- */
-export function SearchInput({
-  value,
-  onChange,
-  placeholder = "搜索…",
-  className,
-  onEnter,
-  onEscape,
-  ariaLabel,
-  size = "sm",
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  className?: string;
-  /** 高度档：`sm`（工具栏，32px）/ `md`（表单行，36px，与 Input 默认高度齐平） */
-  size?: "sm" | "md";
-  /** 回车即查询；清空时也会调用一次，入参为空串（调用方 state 尚未更新时用它兜底） */
-  onEnter?: (value?: string) => void;
-  /** Esc 清空：键盘用户不必去够右上角的清除按钮 */
-  onEscape?: () => void;
-  ariaLabel?: string;
-}) {
-  return (
-    <div className={cn("relative", className)}>
-      <Search
-        size={13}
-        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
-        aria-hidden
-      />
-      <input
-        value={value}
-        aria-label={ariaLabel ?? placeholder}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            onEscape?.();
-            return;
-          }
-          // 中文输入法回车是「确认候选词」，不该顺带查一次
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            onEnter?.();
-          }
-        }}
-        placeholder={placeholder}
-        className={cn(
-          "w-full border bg-surface pl-8 pr-8 text-[13px] text-ink transition-colors placeholder:text-muted/80 hover:border-line-strong focus:border-accent focus:outline-none",
-          size === "sm" ? "h-8 rounded-md border-line" : "h-9 rounded-lg border-line-strong",
-        )}
-      />
-      {value ? (
-        <button
-          type="button"
-          aria-label="清除搜索"
-          onClick={() => {
-            onChange("");
-            onEscape?.();
-            onEnter?.("");
-          }}
-          className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-muted transition-colors hover:bg-sunken hover:text-ink"
-        >
-          <X size={13} />
-        </button>
-      ) : null}
-    </div>
-  );
-}
 
 /**
  * 列表工具栏：条件、关键字与「查询 / 重置」摆一行。
@@ -729,22 +697,21 @@ export function Divider({ className }: { className?: string }) {
 }
 
 /**
- * 工具栏里的「重置」。
+ * 列表工具栏的重置按钮。
  *
- * 统一规范：条件改动即生效（关键字 350ms 防抖 + 回车立即提交），不再摆「查询」按钮；
- * 重置紧跟在条件后面，只留惯用的回转箭头图标 + hint（title/aria-label），不占条件区宽度。
- * 筛选行也不放「刷新」：表格级刷新统一由右上角表格工具条提供。
+ * 统一规范：筛选条件与关键字都是「改了即查」——下拉 / 日期改了就生效，关键字停顿
+ * 350ms 或回车即提交，因此工具栏不再有「查询」按钮。重置紧跟在条件最后一项之后，
+ * 只保留回转箭头图标 + hint，文字按钮会把条件区挤窄；禁用态表示当前没有可重置的条件。
  */
 /**
- * 筛选区「重置」：只用惯用的回转箭头图标 + hint。
+ * 筛选区「重置」：只留惯用的回转箭头图标 + hint。
  *
- * 统一规范：重置紧跟在条件之后、不写字、不进「更多」；hint 同时给 title 与 aria-label，
- * 让鼠标悬停和读屏都能说清楚它做什么。
+ * 统一规范：重置紧跟条件之后、不写字、不进「更多」；hint 同时给 title 与 aria-label。
  */
 export function ResetFiltersButton({
   onReset,
   disabled,
-  label = "重置关键字与筛选条件",
+  label = "重置筛选条件",
   className,
 }: {
   onReset: () => void;
@@ -760,11 +727,11 @@ export function ResetFiltersButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40",
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink disabled:cursor-default disabled:text-muted/35 disabled:hover:bg-transparent",
         className,
       )}
     >
-      <RotateCcw size={14} />
+      <RotateCcw className="size-4" />
     </button>
   );
 }
@@ -774,44 +741,62 @@ export function QueryActions({
   resetDisabled,
   className,
 }: {
-  /** 兼容旧调用：条件已即时生效，此参数不再渲染查询按钮 */
-  onQuery?: () => void;
   onReset: () => void;
   resetDisabled?: boolean;
   className?: string;
 }) {
   return (
-    <div className={cn("flex shrink-0 items-center gap-1.5", className)}>
+    // 跟在条件区最后一项之后（不吸右、不盖内容）：工具栏换行后条件全部可见，
+    // 吸右只会把最后一行的条件压在按钮底下。
+    <div className={cn("flex shrink-0 items-center pl-1", className)}>
       <ResetFiltersButton onReset={onReset} disabled={resetDisabled} />
     </div>
   );
 }
 
-/** 表格/卡片区的加载态：整块居中 + 一行文案，比在角落转圈更容易被看见。 */
-export function LoadingBlock({ label = "加载中…" }: { label?: string }) {
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  className,
+}: {
+  icon?: ReactNode;
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex items-center justify-center gap-2 py-12 text-[12.5px] text-muted">
-      <Loader2 size={14} className="animate-spin" aria-hidden />
+    <div className={cn("flex flex-col items-center justify-center gap-2 px-6 py-12 text-center", className)}>
+      {icon ? <div className="grid size-9 place-items-center rounded-full border border-line bg-sunken text-muted">{icon}</div> : null}
+      <p className="text-[13px] font-medium text-ink">{title}</p>
+      {description ? <p className="max-w-sm text-[12px] leading-5 text-muted">{description}</p> : null}
+      {action ? <div className="mt-1">{action}</div> : null}
+    </div>
+  );
+}
+
+export function Spinner({ className, label }: { className?: string; label?: string }) {
+  if (!label) return <Loader2 className={cn("size-4 animate-spin text-muted", className)} aria-hidden />;
+  return (
+    <div className="flex items-center justify-center gap-2 py-10 text-[12.5px] text-muted">
+      <Loader2 className={cn("size-4 animate-spin", className)} aria-hidden />
       {label}
     </div>
   );
 }
 
-/**
- * 读取失败块：标题 + 原始错误 + 重试。
- *
- * 错误原文必须露出来（`break-words`）——后端 `msg` 常常就是唯一线索，
- * 只写「加载失败」会让人只能猜（从 dtw-web 回灌）。
- */
-export function ErrorBlock({
-  error,
-  title = "读取失败",
-  onRetry,
-}: {
-  error: unknown;
-  title?: string;
-  onRetry?: () => void;
-}) {
+export function LoadingBlock({ label = "加载中…" }: { label?: string }) {
+  return (
+    <div className="flex items-center justify-center gap-2 py-12 text-[12.5px] text-muted">
+      <Spinner />
+      {label}
+    </div>
+  );
+}
+
+export function ErrorBlock({ error, onRetry, title = "读取失败" }: { error: unknown; onRetry?: () => void; title?: string }) {
   const message = error instanceof Error ? error.message : String(error);
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
@@ -826,7 +811,129 @@ export function ErrorBlock({
   );
 }
 
-/** 等宽文本：ID、坐标、编码这类「一个字都不能看错」的值。 */
+
+/* ---------------------------------------------------------------- Table */
+
+/**
+ * 表格语义标签：`TableWrap` 提供、`Table` 消费。
+ *
+ * 规范要求「表格 aria-label=<实体>列表」+「滚动区 role=region 且带 aria-label」，
+ * 两处都写一遍容易漏一处，这里由 TableWrap 一处声明、Table 自动继承。
+ */
+
+
+/** 序号列宽度：所有列表表格的第一列，跨端一致，第二个左固定列用它做 left 偏移。 */
+export const SEQ_WIDTH = 56;
+
+
+
+
+
+/**
+ * 在表头/表体每行首部插入序号列，并按列设置隐藏列。
+ *
+ * 页面只写业务列，序号与列显隐由 `Table` 统一处理：序号按当前页顺序 1..N，
+ * 表头与单元格同一索引，隐藏时一起隐藏，不会错位。
+ */
+
+/** 列宽手柄的指针回调集合：由 `Table` 生成，`Th` 只负责把手柄画在右缘。 */
+
+/** 只取用得到的指针事件字段，React 的 PointerEvent 与原生事件都能直接传。 */
+
+
+
+
+
+
+/* ---------------------------------------------------------------- Pagination */
+
+export function Pagination({
+  page,
+  size,
+  total,
+  onPage,
+  onSize,
+  onChange,
+  onSizeChange,
+  sizeOptions = [10, 20, 50, 100],
+  compact = false,
+}: {
+  page: number;
+  size: number;
+  total: number;
+  /** dtw 旧签名；与 `onChange` 等价，二选一 */
+  onPage?: (page: number) => void;
+  onSize?: (size: number) => void;
+  /** adm-web 签名 */
+  onChange?: (page: number) => void;
+  onSizeChange?: (size: number) => void;
+  sizeOptions?: number[];
+  /** 窄容器（地图浮窗等）用单行紧凑样式：去掉「1-10」区间与翻页文字，永不折行 */
+  compact?: boolean;
+}) {
+  const goPage = onPage ?? onChange;
+  const goSize = onSize ?? onSizeChange;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const from = total === 0 ? 0 : (page - 1) * size + 1;
+  const to = Math.min(total, page * size);
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-between gap-2 border-t border-line text-[12px] text-muted",
+        compact ? "flex-nowrap px-2.5 py-1.5" : "flex-wrap px-3 py-2",
+      )}
+    >
+      <span className="tnum shrink-0 whitespace-nowrap">
+        共 {total} 条{compact ? "" : ` · ${from}-${to}`}
+      </span>
+      <div className={cn("flex items-center", compact ? "shrink-0 gap-1" : "gap-1.5")}>
+        {goSize ? (
+          <select
+            value={size}
+            onChange={(event) => goSize(Number(event.target.value))}
+            aria-label="每页条数"
+            className={cn(
+              "rounded border border-line bg-surface text-ink-soft",
+              compact ? "h-6 px-1 text-[11px]" : "h-7 px-1.5 text-[12px]",
+            )}
+          >
+            {sizeOptions.map((option) => (
+              <option key={option} value={option}>
+                {option} / 页
+              </option>
+            ))}
+          </select>
+        ) : null}
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={page <= 1}
+          onClick={() => goPage?.(page - 1)}
+          icon={<ChevronLeft className="size-3.5" />}
+          aria-label="上一页"
+        >
+          {compact ? null : "上一页"}
+        </Button>
+        <span className="tnum whitespace-nowrap px-1 text-ink-soft">
+          {page} / {pages}
+        </span>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={page >= pages}
+          onClick={() => goPage?.(page + 1)}
+          aria-label="下一页"
+        >
+          {compact ? null : "下一页"}
+          <ChevronRight className="size-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Misc */
+
 export function Mono({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
   return (
     <span title={title} className={cn("font-mono text-[11.5px] text-ink-soft", className)}>
@@ -835,7 +942,6 @@ export function Mono({ children, className, title }: { children: ReactNode; clas
   );
 }
 
-/** 说明块：一行小字带底色，用来解释口径、警告「这个操作不可撤销」。 */
 export function Hint({
   children,
   tone = "neutral",
@@ -850,8 +956,8 @@ export function Hint({
       className={cn(
         "rounded-lg border px-2.5 py-2 text-[12px] leading-5",
         tone === "neutral" && "border-line bg-sunken text-ink-soft",
-        tone === "warn" && "border-warn/30 bg-warn-soft text-ink-soft",
-        tone === "danger" && "border-danger/30 bg-danger-soft text-danger",
+        tone === "warn" && "border-warn/25 bg-warn-soft text-warn",
+        tone === "danger" && "border-danger/25 bg-danger-soft text-danger",
         className,
       )}
     >

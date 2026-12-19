@@ -9,8 +9,11 @@ import {
   ICON_NAMES,
   iconOf,
   pruneNav,
+  scopeMenusToApp,
   sectionNodes,
   configureNavComponents,
+  configureMenuPathResolver,
+  shouldKeepEphemeralMenus,
 } from "@/components/layout/nav";
 
 // nav.ts 只需要「组件是否已登记」这一个判断；把整张页面表隔离掉，保持纯逻辑单测。
@@ -38,6 +41,25 @@ function menu(
     ...overrides,
   } as AdmMenuVo;
 }
+
+describe("configureMenuPathResolver", () => {
+  it("注册解析器后侧栏节点改用别名路径，未注册时用原始 path", () => {
+    const run = menu({ id: "run", treeCode: "004001", name: "执行记录", path: "/runs", component: "run" });
+    const errors = menu({ id: "errors", treeCode: "004002", name: "执行错误", path: "/runs", component: "run-error" });
+
+    configureMenuPathResolver((component, path) => (component === "run-error" && path === "/runs" ? "/runs/errors" : undefined));
+    try {
+      const flat = flattenNav(buildNavTree([run, errors]));
+      expect(flat.find((node) => node.component === "run")?.path).toBe("/runs");
+      expect(flat.find((node) => node.component === "run-error")?.path).toBe("/runs/errors");
+    } finally {
+      configureMenuPathResolver(null);
+    }
+
+    const plain = flattenNav(buildNavTree([errors]));
+    expect(plain.find((node) => node.component === "run-error")?.path).toBe("/runs");
+  });
+});
 
 describe("buildNavTree", () => {
   it("按 treeCode 前缀构造任意层级，并给出完整祖先链", () => {
@@ -231,7 +253,7 @@ describe("图标白名单", () => {
   it("ICON_NAMES 有序且可用于校验，iconOf 对未知名回落", () => {
     expect(ICON_NAMES).toContain("users");
     // jobx 菜单数据用到的图标必须已在白名单里，否则种子数据回落成默认图标
-    for (const name of ["calendar-clock", "folder-open", "activity", "boxes"]) {
+    for (const name of ["radar", "map-pinned", "shapes", "bell", "list-filter", "database", "radio-tower", "nfc", "link-2", "flask-conical", "zap", "navigation"]) {
       expect(ICON_NAMES).toContain(name);
       expect(iconOf(name)).not.toBe(iconOf(undefined));
     }
@@ -269,6 +291,37 @@ describe("buildNavSections", () => {
     { id: "app-b", name: "运营后台", sortOrder: 1 },
     { id: "app-a", name: "管理后台", sortOrder: 2 },
   ];
+
+  describe("scopeMenusToApp（平台管理员全量菜单按本壳收敛）", () => {
+    const all = [
+      menu({ id: "own1", appId: "7", treeCode: "001", name: "定位总览", path: "/", component: "users" }),
+      menu({ id: "own2", appId: "7", treeCode: "002", name: "车辆", path: "/vehicles", component: "users" }),
+      menu({ id: "other1", appId: "10", treeCode: "001", name: "调度总览", path: "/", component: "users" }),
+      menu({ id: "other2", appId: "15", treeCode: "001", name: "对象总览", path: "/", component: "users" }),
+    ];
+
+    it("只保留本端 appId，别的应用整段剔除", () => {
+      expect(scopeMenusToApp(all, "7").map((m) => m.id)).toEqual(["own1", "own2"]);
+    });
+
+    it("过滤后不再出现「应用 N」分组头", () => {
+      const sections = buildNavSections(scopeMenusToApp(all, "7"), apps);
+      expect(sections).toHaveLength(1);
+      expect(sections[0].showHeader).toBe(false);
+      expect(sections[0].nodes.map((n) => n.id)).toEqual(["own1", "own2"]);
+    });
+
+    it("selfAppId 未查到时原样返回，不因目录加载失败清空侧栏", () => {
+      expect(scopeMenusToApp(all, undefined)).toBe(all);
+    });
+
+    it("仅整棵 ephemeral 菜单都属于本端 code 时启用 code 兜底", () => {
+      expect(shouldKeepEphemeralMenus([{ appId: "dtw" }, { appId: "dtw" }], "dtw", true)).toBe(true);
+      expect(shouldKeepEphemeralMenus([{ appId: "7" }], "dtw", true)).toBe(false);
+      expect(shouldKeepEphemeralMenus([{ appId: "dtw" }, { appId: "7" }], "dtw", true)).toBe(false);
+      expect(shouldKeepEphemeralMenus([{ appId: "dtw" }], "dtw", false)).toBe(false);
+    });
+  });
 
   it("没有可见菜单时不产生任何分段", () => {
     expect(buildNavSections([], apps)).toEqual([]);

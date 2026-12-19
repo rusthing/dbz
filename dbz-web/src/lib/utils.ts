@@ -85,3 +85,86 @@ export function debounce<T extends (...args: never[]) => void>(fn: T, wait: numb
     timer = setTimeout(() => fn(...args), wait);
   }) as T;
 }
+
+/** 空值统一展示 `--`；有值原样返回（去首尾空白后为空也算空）。 */
+export function dash(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return "--";
+  const text = String(value).trim();
+  return text === "" ? "--" : text;
+}
+
+/** 树表子树 id：根节点 + 全部子孙（treeCode 每层 3 位，按前缀与层级差判定）。 */
+export function subtreeIds<T extends { id: string; treeCode: string }>(items: T[], rootId: string): string[] {
+  const root = items.find((item) => item.id === rootId);
+  if (!root) return [];
+  return items
+    .filter((item) => {
+      const extra = item.treeCode.length - root.treeCode.length;
+      return extra >= 0 && extra % 3 === 0 && item.treeCode.startsWith(root.treeCode);
+    })
+    .map((item) => item.id);
+}
+
+/** 毫秒 → 可读时长（`1 小时 2 分` / `2 分 3 秒` / `3 秒`）；非正数返回 `--`。 */
+export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "--";
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h} 小时 ${m} 分`;
+  if (m > 0) return `${m} 分 ${s} 秒`;
+  return `${s} 秒`;
+}
+
+/**
+ * 筛选输入的本地时刻解析：`YYYY-MM-DD` 视为当天 00:00，
+ * `YYYY-MM-DDTHH:mm[:ss]` 取该时刻。粒度由业务决定，返回粒度供上下界补尾使用。
+ */
+function parseLocalInput(
+  value: string | undefined,
+): { kind: "date" | "minute" | "second"; at: number } | undefined {
+  if (!value) return undefined;
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(value);
+  if (!match) return undefined;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const hasTime = match[4] !== undefined;
+  const hour = hasTime ? Number(match[4]) : 0;
+  const minute = hasTime ? Number(match[5]) : 0;
+  const second = match[6] !== undefined ? Number(match[6]) : 0;
+  const at = new Date(year, month - 1, day, hour, minute, second).getTime();
+  if (Number.isNaN(at)) return undefined;
+  const kind = !hasTime ? "date" : match[6] !== undefined ? "second" : "minute";
+  return { kind, at };
+}
+
+/** `YYYY-MM-DD` → 当天 00:00:00.000；非法或空返回 undefined。 */
+export function startOfDayMs(date: string | undefined): number | undefined {
+  const parsed = parseLocalInput(date);
+  if (!parsed) return undefined;
+  if (parsed.kind === "date") return parsed.at;
+  return new Date(new Date(parsed.at).setHours(0, 0, 0, 0)).getTime();
+}
+
+/** `YYYY-MM-DD` → 当天 23:59:59.999；非法或空返回 undefined。 */
+export function endOfDayMs(date: string | undefined): number | undefined {
+  const start = startOfDayMs(date);
+  return start === undefined ? undefined : start + 86_400_000 - 1;
+}
+
+/** 筛选下界：纯日期取当天 00:00，带时间取该时刻。 */
+export function rangeStartMs(value: string | undefined): number | undefined {
+  return parseLocalInput(value)?.at;
+}
+
+/**
+ * 筛选上界：纯日期补到当天 23:59:59.999；只到分钟补到该分钟末毫秒；
+ * 到秒补到该秒末毫秒。否则「到 10:30」会把 10:30 这一分钟内的事件漏掉。
+ */
+export function rangeEndMs(value: string | undefined): number | undefined {
+  const parsed = parseLocalInput(value);
+  if (!parsed) return undefined;
+  if (parsed.kind === "date") return parsed.at + 86_400_000 - 1;
+  if (parsed.kind === "minute") return parsed.at + 59_999;
+  return parsed.at + 999;
+}

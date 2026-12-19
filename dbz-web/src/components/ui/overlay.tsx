@@ -406,9 +406,22 @@ interface OverlayProps {
   children: ReactNode;
   footer?: ReactNode;
   width?: string;
+  /** 语义化宽度；与 `width` 二选一，显式 `width` 优先 */
+  size?: keyof typeof SIZES;
+  /** 正文额外类名（表格型弹窗常用来去掉内边距） */
+  bodyClassName?: string;
   /** 点遮罩是否关闭；危险确认 / 有未保存内容的表单应设为 false */
   dismissable?: boolean;
+  /** 抽屉是否铺遮罩：false 时后面画布仍可操作（实时地图边看边改） */
+  backdrop?: boolean;
 }
+
+const SIZES = {
+  sm: "max-w-[420px]",
+  md: "max-w-[600px]",
+  lg: "max-w-[820px]",
+  xl: "max-w-[1040px]",
+};
 
 function DialogFrame({
   open,
@@ -419,7 +432,10 @@ function DialogFrame({
   children,
   footer,
   width,
+  size,
+  bodyClassName,
   dismissable = true,
+  backdrop = true,
   variant,
 }: OverlayProps & { variant: "modal" | "drawer" }) {
   const dialogRef = useOverlay(open, onClose);
@@ -427,6 +443,7 @@ function DialogFrame({
   const titleId = useId();
   if (!open) return null;
   const resized = style.height !== undefined;
+  const panelWidth = width ?? (size ? SIZES[size] : undefined);
 
   const panel = (
     <div
@@ -439,8 +456,8 @@ function DialogFrame({
       className={cn(
         "animate-fade relative flex flex-col outline-none",
         variant === "modal"
-          ? cn("w-full rounded-[14px] border border-line bg-surface shadow-float", width)
-          : cn("ml-auto h-full border-l border-line bg-surface shadow-float", width),
+          ? cn("w-full rounded-[14px] border border-line bg-surface shadow-float", panelWidth)
+          : cn("ml-auto h-full border-l border-line bg-surface shadow-float", panelWidth),
       )}
       onClick={(event) => event.stopPropagation()}
     >
@@ -467,6 +484,7 @@ function DialogFrame({
           "min-h-0 flex-1 overflow-y-auto px-4 py-4",
           variant === "modal" && !resized && "max-h-[70vh]",
           variant === "drawer" && "flex flex-col",
+          bodyClassName,
         )}
       >
         {children}
@@ -494,7 +512,7 @@ function DialogFrame({
       {panel}
     </div>
   ) : (
-    <div className="fixed inset-0 z-[60] bg-scrim" onClick={onClose}>
+    <div className={cn("fixed inset-0 z-[60]", backdrop ? "bg-scrim" : "pointer-events-none")} onClick={backdrop ? onClose : undefined}>
       {panel}
     </div>
   );
@@ -523,8 +541,142 @@ export interface ConfirmOptions {
   cancelText?: string;
   /** 破坏性操作用 danger，普通确认用 primary */
   tone?: "danger" | "primary";
-  /** 高危操作：点击确认后先校验审核口令，通过才关闭并 resolve(true)。 */
+  /** 高危操作：点击确认后先校验审核口令，通过才继续。 */
   audit?: boolean;
+  /** 标题与描述之外的补充内容（受影响对象清单等）。 */
+  content?: ReactNode;
+  /** 存在引用时列出的阻断原因；非空则确认按钮禁用。 */
+  blockedReasons?: string[];
+  /** 确认后要执行的动作；页面自行持有确认框时在这里提交，失败自行 toast。 */
+  onConfirm?: () => void | Promise<void>;
+  /** 调用方正在加载（例如阻断原因还没查回来），确认按钮转圈。 */
+  loading?: boolean;
+}
+
+/**
+ * 确认弹窗的唯一实现。
+ *
+ * 两种用法共用同一份交互：`useConfirm()`（Provider 持有一个，Promise 结算）；
+ * 页面需要自己持有状态、或要在确认框里塞额外内容时，直接用 `<ConfirmDialog>`。
+ */
+export function ConfirmDialog({ options, onClose }: { options: ConfirmOptions | null; onClose: (confirmed: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [auditPassword, setAuditPassword] = useState("");
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // 换了一个确认对象（删 A 改成删 B）时清掉上一轮的口令与错误，不能带过去复用。
+  useEffect(() => {
+    if (options) {
+      setAuditPassword("");
+      setAuditError(null);
+      setVerifying(false);
+      setBusy(false);
+    }
+  }, [options]);
+
+  if (!options) return null;
+  const blocked = options.blockedReasons?.length ? options.blockedReasons : undefined;
+
+  const close = () => {
+    // 审核中关闭后，异步校验成功仍会继续往下执行，因此必须同时禁止关闭并在 await 后复核。
+    if (!busy && !verifying) onClose(false);
+  };
+
+  const run = async () => {
+    if (blocked || busy || verifying) return;
+    if (options.audit) {
+      setVerifying(true);
+      setAuditError(null);
+      try {
+        await verifyAuditPassword(auditPassword);
+      } catch (error) {
+        if (mountedRef.current && optionsRef.current === options) {
+          setAuditError(error instanceof Error ? error.message : "审核口令校验失败");
+        }
+        return;
+      } finally {
+        if (mountedRef.current && optionsRef.current === options) setVerifying(false);
+      }
+      // 父级可能在校验途中关闭、替换确认框或卸载页面；过期请求不得执行删除。
+      if (!mountedRef.current || optionsRef.current !== options) return;
+    }
+    setBusy(true);
+    try {
+      await options.onConfirm?.();
+      onClose(true);
+    } catch {
+      // 调用方已 toast 具体原因；保持弹窗让用户看到上下文，不再抛未处理拒绝。
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      title={options.title}
+      description={typeof options.description === "string" ? options.description : undefined}
+      onClose={close}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={close} disabled={busy || verifying}>
+            {options.cancelText ?? "取消"}
+          </Button>
+          <Button
+            variant={options.tone === "danger" ? "danger" : "primary"}
+            loading={busy || verifying || options.loading}
+            disabled={Boolean(blocked) || verifying || (options.audit === true && !auditPassword.trim())}
+            onClick={() => void run()}
+          >
+            {verifying ? "校验中…" : options.confirmText ?? "确定"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {typeof options.description !== "string" && options.description ? (
+          <div className="text-[12.5px] leading-5 text-ink-soft">{options.description}</div>
+        ) : null}
+        {options.content}
+        {options.audit ? (
+          <AuditPasswordField
+            value={auditPassword}
+            onChange={(value) => {
+              setAuditPassword(value);
+              if (auditError) setAuditError(null);
+            }}
+            error={auditError ?? undefined}
+            disabled={busy || verifying}
+            autoFocus
+          />
+        ) : null}
+        {blocked ? (
+          <div className="rounded-lg border border-danger/25 bg-danger-soft px-2.5 py-2 text-[12px] leading-5 text-danger">
+            <p className="mb-1 flex items-center gap-1 font-medium">
+              <AlertTriangle className="size-3.5" /> 存在引用，无法删除
+            </p>
+            <ul className="list-disc pl-4">
+              {blocked.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </Modal>
+  );
 }
 
 interface PendingConfirm extends ConfirmOptions {
@@ -544,9 +696,6 @@ const ConfirmContext = createContext<ConfirmFn | null>(null);
  */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PendingConfirm | null>(null);
-  const [auditPassword, setAuditPassword] = useState("");
-  const [auditError, setAuditError] = useState<string | null>(null);
-  const [verifying, setVerifying] = useState(false);
   const pendingRef = useRef<PendingConfirm | null>(null);
 
   const confirm = useCallback<ConfirmFn>((options) => {
@@ -554,9 +703,6 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       pendingRef.current?.resolve(false);
       const next: PendingConfirm = { ...options, resolve };
       pendingRef.current = next;
-      setAuditPassword("");
-      setAuditError(null);
-      setVerifying(false);
       setState(next);
     });
   }, []);
@@ -577,78 +723,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const onClose = useCallback(() => {
-    if (!verifying) settle(false);
-  }, [settle, verifying]);
-
-  const onConfirm = useCallback(async () => {
-    const current = pendingRef.current;
-    if (!current || verifying) return;
-    if (!current.audit) {
-      settle(true);
-      return;
-    }
-    setVerifying(true);
-    setAuditError(null);
-    try {
-      await verifyAuditPassword(auditPassword);
-      // 校验途中可能已被新的 confirm() 替换；过期请求不能关闭或确认新弹窗。
-      if (pendingRef.current !== current) return;
-      settle(true);
-    } catch (error) {
-      if (pendingRef.current === current) {
-        setAuditError(error instanceof Error ? error.message : "审核口令校验失败");
-      }
-    } finally {
-      if (pendingRef.current === current) setVerifying(false);
-    }
-  }, [verifying, auditPassword, settle]);
-
-  const description = typeof state?.description === "string" ? state.description : undefined;
-
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <DialogFrame
-        variant="modal"
-        open={state !== null}
-        onClose={onClose}
-        title={state?.title ?? ""}
-        description={description}
-        width="max-w-[460px]"
-        dismissable={false}
-        footer={
-          <>
-            <Button variant="ghost" onClick={onClose} disabled={verifying}>
-              {state?.cancelText ?? "取消"}
-            </Button>
-            <Button
-              variant={state?.tone === "danger" ? "danger" : "primary"}
-              loading={verifying}
-              disabled={verifying || (state?.audit === true && !auditPassword.trim())}
-              onClick={() => void onConfirm()}
-            >
-              {verifying ? "校验中…" : state?.confirmText ?? "确定"}
-            </Button>
-          </>
-        }
-      >
-        {typeof state?.description !== "string" ? (state?.description ?? null) : null}
-        {state?.audit ? (
-          <div className="mt-3">
-            <AuditPasswordField
-              value={auditPassword}
-              onChange={(value) => {
-                setAuditPassword(value);
-                if (auditError) setAuditError(null);
-              }}
-              error={auditError ?? undefined}
-              disabled={verifying}
-              autoFocus
-            />
-          </div>
-        ) : null}
-      </DialogFrame>
+      <ConfirmDialog options={state} onClose={settle} />
     </ConfirmContext.Provider>
   );
 }

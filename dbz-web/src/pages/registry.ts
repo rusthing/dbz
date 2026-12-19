@@ -25,7 +25,7 @@ export const PAGE_PERMS: Record<string, string> = {
   "kafka-connect": "GET:/dbz/kafka-connect",
   "source-connector": "GET:/dbz/source-connector",
   "sink-connector": "GET:/dbz/sink-connector",
-  "kafka-connector": "GET:/dbz/kafka-connector",
+  "kafka-connector": "GET:/dbz/kafka-connector/list",
   "dead-letter": "GET:/dbz/dead-letter/page",
 };
 

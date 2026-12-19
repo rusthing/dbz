@@ -5,13 +5,14 @@
  * 审核口令为空时由服务端回退校验登录口令，前端只传一个口令字段、不做任何分支；
  * 服务端在响应里用 `pswdKind` 告知本次实际校验的类型，仅用于提示文案。
  */
+import { useId } from "react";
 import { Field, Input } from "@/components/ui/primitives";
 import { verifyAuditPassword } from "@/lib/adm-api";
 
 export { verifyAuditPassword };
 
 export function AuditPasswordField({
-  id = "audit-password",
+  id,
   value,
   onChange,
   error,
@@ -25,6 +26,9 @@ export function AuditPasswordField({
   disabled?: boolean;
   autoFocus?: boolean;
 }) {
+  // 同一页面可能出现多个审核口令输入（删除确认叠在表单弹窗上），默认 id 用 useId 保证唯一
+  const autoId = useId();
+  const inputId = id ?? `audit-password${autoId}`;
   return (
     <Field
       label="审核口令（未设置时使用登录口令）"
@@ -34,7 +38,7 @@ export function AuditPasswordField({
       error={error}
     >
       <Input
-        id={id}
+        id={inputId}
         type="password"
         autoComplete="off"
         autoFocus={autoFocus}

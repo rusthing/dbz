@@ -1,10 +1,29 @@
 import { authHeaders, handleUnauthorized } from "@/lib/auth-core";
+import { restoreU64 } from "@/lib/u64";
 import type { PageQuery, Ro } from "@/lib/api-types";
 
+/**
+ * 单一 baseURL + 每服务独立 client。
+ *
+ * 开发期 vite proxy 按业务首段（`/dtw`、`/alarm`、`/adm` 等）直连，`VITE_*_PREFIX` 留空；
+ * 生产同源网关按 `/{svc-name}` 转发，`VITE_*_PREFIX` 配服务名（如 `/dtwrs-svr`），
+ * 拼出来是 `/dtwrs-svr/dtw`。前缀不写死在请求路径里，各端共用这一套拼法。
+ */
 const API_BASE = (import.meta.env.VITE_API_BASE ?? "").replace(/\/+$/, "");
 
-/** 业务接口前缀（`VITE_API_BASE`），跨服务调用（如上传头像到 oss-rs-svr）也拼在它后面 */
+/** 通用 request 的业务前缀；adm 账户请求可通过 baseUrl 覆盖。 */
 export { API_BASE };
+
+/**
+ * 组装服务根路径：网关服务名前缀 + 业务路由首段。
+ *
+ * 开发期没有前缀，得到 `/dtw`；生产得到 `/dtwrs-svr/dtw`。业务接口路径只写
+ * 服务内相对路径（如 `/alarm-sim/run`），不重复首段。
+ */
+export function serviceBase(gatewayPrefix: string | undefined, path: string): string {
+  const prefix = (gatewayPrefix ?? "").trim().replace(/\/+$/, "");
+  return `${prefix}${path}`;
+}
 
 export class ApiError extends Error {
   readonly result?: number;
@@ -26,70 +45,83 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   /** 跳过空值的 query 序列化；也可直接把查询串拼在 path 上。 */
   query?: PageQuery;
-  /** 默认带 X-User-Id；鉴权以 Authorization 为准，服务端中间件会用令牌里的用户覆盖该头 */
+  /** disabled 模式下是否带 X-User-Id；登录 / 登出等 adm 会话接口可关闭。 */
   userHeader?: boolean;
   /** 覆盖业务 API 基址；adm 账户接口使用独立的 AUTH_BASE。 */
   baseUrl?: string;
 }
 
-/** 把查询对象拼成 query string，跳过空值。 */
+/** 把查询对象拼成 query string，跳过空值；数组按同名参数重复展开（`?ids=a&ids=b`）。 */
 export function toQueryString(query?: PageQuery): string {
   if (!query) return "";
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === null || value === "") continue;
-    params.set(key, String(value));
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item === undefined || item === null || item === "") continue;
+        params.append(key, String(item));
+      }
+    } else {
+      params.set(key, String(value));
+    }
   }
   const text = params.toString();
   return text ? `?${text}` : "";
 }
 
-/**
- * 发送请求并拆 Ro 信封。
- *
- * - HTTP 非 2xx、`result !== 1` 一律抛 `ApiError`
- * - 成功时返回 `extra`（列表/对象/登录结果都在这里）
- */
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T | undefined> {
-  const { body, query, userHeader = true, baseUrl = API_BASE, headers: inputHeaders, ...rest } = options;
-  const requestBase = baseUrl.replace(/\/+$/, "");
-  const requestUrl = `${requestBase}${path}${toQueryString(query)}`;
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+/** 优先交给 AuthContext 清 session/query；未注册时退回 auth-core 的全局失效广播。 */
+function notifyUnauthorized(): void {
+  if (unauthorizedHandler) unauthorizedHandler();
+  else handleUnauthorized();
+}
+
+/** 注册 401 回调（清会话与查询缓存）；返回注销函数。 */
+export function onUnauthorized(handler: UnauthorizedHandler): () => void {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = null;
+  };
+}
+
+type SendOptions = Omit<RequestOptions, "query" | "baseUrl">;
+
+/** 发送请求并拆 Ro 信封；HTTP 非 2xx、`result !== 1` 一律抛 ApiError。 */
+async function send<T>(url: string, options: SendOptions = {}): Promise<T | undefined> {
+  const { body, headers: inputHeaders, userHeader = true, ...rest } = options;
   const headers = new Headers(inputHeaders);
 
   if (body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   // 统一从 auth-core 取认证头：required 模式带 Bearer，disabled 模式固定 X-User-Id=0。
-  const auth = authHeaders();
-  for (const [name, value] of Object.entries(auth)) {
+  for (const [name, value] of Object.entries(authHeaders())) {
     if (name === "X-User-Id" && !userHeader) continue;
     headers.set(name, value);
   }
 
   let response: Response;
   try {
-    response = await fetch(requestUrl, {
+    response = await fetch(url, {
       ...rest,
       // 认证走 adm 下发的 HttpOnly Cookie，浏览器只在带凭据时才会自动附带
       credentials: "include",
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : restoreU64(JSON.stringify(body)),
     });
   } catch (error) {
     throw new ApiError(
-      requestBase
-        ? `无法连接接口（${requestUrl}）：${error instanceof Error ? error.message : "网络错误"}`
-        : `无法连接接口（${path}）：${error instanceof Error ? error.message : "网络错误"}`,
+      `无法连接接口（${url}）：${error instanceof Error ? error.message : "网络错误"}`,
       { status: 0 },
     );
   }
 
   // 先处理 401 再解析响应体：网关/登录页可能返回空体或 HTML，不能让 JSON 解析
   // 错误抢先阻断会话清理。
-  if (response.status === 401) {
-    // 令牌无效/过期/已登出：即使构建成 disabled 也要清掉本地会话并回登录页。
-    handleUnauthorized();
-  }
+  if (response.status === 401) notifyUnauthorized();
 
   const text = await response.text();
   let payload: Ro<T> | null = null;
@@ -122,8 +154,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError("服务器没有返回内容，请稍后重试", { status: response.status });
   }
   if (payload.result !== 1) {
-    // 少数认证接口在 HTTP 200 里用 ADM00005 表达令牌失效，语义与 401 一致。
-    if (payload.code === "ADM00005") handleUnauthorized();
+    // 少数认证接口在 HTTP 200 中用 ADM00005 表示会话失效，语义与 401 一致。
+    if (payload.code === "ADM00005") notifyUnauthorized();
     throw new ApiError(payload.msg || "操作没有成功，请稍后重试", {
       status: response.status,
       result: payload.result,
@@ -132,4 +164,35 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     });
   }
   return payload.extra;
+}
+
+/**
+ * adm/kit 兼容的通用请求：path 拼到 API_BASE（或显式 baseUrl），query 自动序列化。
+ * 请求体与 createClient 一样经过 restoreU64，RawU64 不会被转成 Number。
+ */
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T | undefined> {
+  const { query, baseUrl = API_BASE, ...rest } = options;
+  const requestBase = baseUrl.replace(/\/+$/, "");
+  const url = `${requestBase}${path}${toQueryString(query)}`;
+  return send<T>(url, rest);
+}
+
+export interface ServiceClient {
+  readonly base: string;
+  get<T>(path: string, query?: PageQuery): Promise<T | undefined>;
+  post<T>(path: string, body?: unknown): Promise<T | undefined>;
+  put<T>(path: string, body?: unknown): Promise<T | undefined>;
+  delete<T>(path: string): Promise<T | undefined>;
+}
+
+/** 以服务根路径（`/dtw`、`/dtwrs-svr/dtw` 等）创建 client；path 只写服务内路径。 */
+export function createClient(base: string): ServiceClient {
+  const root = `${API_BASE}${base}`.replace(/\/+$/, "");
+  return {
+    base: root,
+    get: <T>(path: string, query?: PageQuery) => send<T>(`${root}${path}${toQueryString(query)}`),
+    post: <T>(path: string, body?: unknown) => send<T>(`${root}${path}`, { method: "POST", body }),
+    put: <T>(path: string, body?: unknown) => send<T>(`${root}${path}`, { method: "PUT", body }),
+    delete: <T>(path: string) => send<T>(`${root}${path}`, { method: "DELETE" }),
+  };
 }

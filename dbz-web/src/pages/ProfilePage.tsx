@@ -5,7 +5,8 @@ import { admAuthApi, currentUserApi } from "@/lib/adm-api";
 import { cn, formatMs } from "@/lib/utils";
 import type { AdmAccountUser, AdmAccountPerm } from "@/lib/adm-contract";
 import { sm3 } from "@/lib/sm3";
-import { Badge, Button, Field, Input, PageHeader, Panel, Spinner, Textarea } from "@/components/ui/primitives";
+import { appConfig } from "@/app.config";
+import { Badge, Button, Field, Hint, Input, PageHeader, Panel, Spinner, Textarea } from "@/components/ui/primitives";
 import { useToast, useConfirm } from "@/components/ui/overlay";
 import { AvatarPicker } from "@/components/ui/user-avatar";
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Eraser, KeyRound, LoaderCircle, RefreshCw, ShieldCheck, UserCircle } from "lucide-react";
@@ -241,7 +242,22 @@ export function ProfilePage() {
                 <dt className="text-muted">令牌到期</dt>
                 <dd className="mt-0.5 font-mono text-[11.5px] text-ink-soft">{formatMs(session?.expireMs)}</dd>
               </div>
+              <div>
+                <dt className="text-muted">认证通道</dt>
+                <dd className="mt-0.5 font-mono text-[11.5px] text-ink-soft">HttpOnly Cookie</dd>
+              </div>
+              <div>
+                <dt className="text-muted">登录日志</dt>
+                <dd className="mt-0.5 font-mono text-[11.5px] text-ink-soft">{session?.loginLogId || "--"}</dd>
+              </div>
             </dl>
+            {(appConfig.profileHints?.length ?? 0) > 0 && (
+              <div className="mt-3 flex flex-col gap-2">
+                {appConfig.profileHints?.map((hint) => (
+                  <Hint key={hint}>{hint}</Hint>
+                ))}
+              </div>
+            )}
           </Panel>
 
           <Panel
