@@ -12,8 +12,9 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/primitives";
 import { boolText, formatDate, formatMs, shortId } from "@/lib/utils";
+import type { ColumnFilterType } from "./column-filter";
 
-export type CrudCellType = "text" | "code" | "datetime" | "date" | "boolean" | "id" | "number";
+export type CrudCellType = ColumnFilterType;
 
 /** 空值统一占位符。 */
 export const EMPTY_CELL = "--";

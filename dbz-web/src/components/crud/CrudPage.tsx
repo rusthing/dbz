@@ -1,34 +1,20 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, GripVertical, Plus, SquarePen, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Plus, SquarePen, Trash2, X } from "lucide-react";
 import { crudApi } from "@/lib/crud-api";
 import type { CrudApi } from "@/lib/crud-api";
 import type { FormValues, PageQuery, TreeDeletePreview } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
-import { Button, EmptyState, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Pagination, ResetFiltersButton, SearchInput, Select, Switch, Textarea } from "@/components/ui/primitives";
-import { Modal, useBodyScrollLock, useToast } from "@/components/ui/overlay";
+import { SpecTable } from "@/components/SpecTable";
+import type { SpecColumn } from "@/components/SpecTable";
+import { Button, EmptyState, ErrorBlock, Field, Input, PageHeader, ResetFiltersButton, SearchInput, Select, Switch, Textarea } from "@/components/ui/primitives";
+import { Modal, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import {
-  DENSITY_ACTION_CELL_CLASS,
-  DENSITY_CELL_CLASS,
-  DENSITY_HEAD_CLASS,
-  TableTools,
-} from "./table-tools";
-import {
-  applyColumnPrefs,
-  COLUMN_WIDTH_MAX,
-  COLUMN_WIDTH_MIN,
-  readTablePrefs,
-  shouldCompactPins,
-  setColumnWidth,
-  writeTablePrefs,
-  type TableDensity,
-  type TablePrefs,
-} from "./table-prefs";
-import { formatOrderBy, nextColumnSort, toSnakeCase } from "./column-sort";
+import { readTablePrefs, writeTablePrefs, type TablePrefs } from "./table-prefs";
+import { formatOrderBy, toSnakeCase } from "./column-sort";
 import type { ColumnSort } from "./column-sort";
 import { AuditPasswordField, verifyAuditPassword } from "@/components/ui/audit-password";
 import { ScopePanel } from "./scope-panel";
@@ -51,7 +37,6 @@ import {
   isColumnFilterActive,
 } from "./column-filter";
 import type { ColumnFilterValue, ColumnFilterValues, CrudColumnFilter } from "./column-filter";
-import { ColumnFilterTrigger } from "./column-filter-panel";
 import {
   applySortPreview,
   buildSortOrderMap,
@@ -123,18 +108,6 @@ export interface CrudColumn<T> {
 
 /** 右固定列宽度：开关列按声明顺序叠在操作列左侧，偏移由这两个常量推算。 */
 const TOGGLE_COLUMN_WIDTH = 104;
-/**
- * 操作列只声明 1px：表格是 auto 布局，声明值参与「多余宽度按比例分配」，
- * 写 160 会让只有一两个图标时也分到几百像素。声明 1px + `whitespace-nowrap`
- * 后该列收敛到内容的 min-content（图标 + 间距 + 内边距，正好放下操作），
- * 剩余宽度全部让给业务列；真实宽度仍由 ResizeObserver 量出来给开关列做 right 偏移。
- */
-const ACTION_COLUMN_WIDTH = 1;
-/** 排序 / 序号列宽度：树形列要容纳层级缩进和 `1-2-3` 形式的序号。 */
-const SORT_COLUMN_WIDTH = 112;
-const TREE_SORT_COLUMN_WIDTH = 150;
-/** 右固定列投向左边的阴影，分隔可滚动区与固定区。 */
-const PIN_RIGHT_SHADOW = "shadow-[-8px_0_10px_-8px_#00000040]";
 
 /**
  * 顶部 tab 的一个选项（领域 / 应用）。`value` 为具体 id；「全部」由组件固定渲染，不在 options 里。
@@ -429,18 +402,6 @@ export function CrudPage<T extends { id: string }>({
   const api = useMemo<CrudApi<T>>(() => crudApi<T>(prefix), [prefix]);
   /** 树形表一次取全量、默认收起、不分页；分页只服务于平铺列表。 */
   const isTreeTable = sortable?.kind === "tree";
-  const sortColumnWidth = isTreeTable ? TREE_SORT_COLUMN_WIDTH : SORT_COLUMN_WIDTH;
-  /**
-   * 操作列的实际宽度。
-   *
-   * 操作列写的是 160px，但表格是自动布局，按钮多时会按内容撑宽（角色 / 重置口令 /
-   * 编辑 / 删除 实测 349px）。开关列的 right 偏移必须跟真实宽度走，否则固定列会叠在
-   * 一起：开关列被操作列盖住，表头只剩一条缝。
-   */
-  const [actionColumnWidth, setActionColumnWidth] = useState(0);
-  const actionHeadRef = useRef<HTMLTableCellElement | null>(null);
-  const tableScrollRef = useRef<HTMLDivElement | null>(null);
-  const [compactPins, setCompactPins] = useState(false);
   const queryClient = useQueryClient();
   const toast = useToast();
   const formId = useId();
@@ -456,56 +417,18 @@ export function CrudPage<T extends { id: string }>({
   /** 表格工具偏好键：默认就是接口前缀，同一实体只有一张表时不必额外声明。 */
   const tablePrefsKey = tableId ?? prefix;
   const [tablePrefs, setTablePrefs] = useState<TablePrefs>(() => readTablePrefs(tablePrefsKey));
-  const [fullscreen, setFullscreen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const cellPad = DENSITY_CELL_CLASS[tablePrefs.density];
-  const actionCellPad = DENSITY_ACTION_CELL_CLASS[tablePrefs.density];
-  const headPad = DENSITY_HEAD_CLASS[tablePrefs.density];
 
   /** 表头点击排序状态；null 表示按页面声明的 defaultOrderBy 排。 */
   const [columnSort, setColumnSort] = useState<ColumnSort | null>(null);
   /** 列宽拖拽：拖拽中只走本地状态，松手才落 localStorage，避免每一帧都写存储。 */
-  const [resizing, setResizing] = useState<{
-    key: string;
-    startX: number;
-    startWidth: number;
-    width: number;
-  } | null>(null);
 
   // 同一路由切换实体（组件复用）时重新读偏好，避免把上一张表的列设置串过来。
   useEffect(() => {
     setTablePrefs(readTablePrefs(tablePrefsKey));
     setColumnSort(null);
-    setFullscreen(false);
   }, [tablePrefsKey]);
 
-  // 拖拽列宽时禁用文本选择，松手恢复；否则横扫表头会选中一片文字。
-  useEffect(() => {
-    if (!resizing) return;
-    const previous = document.body.style.userSelect;
-    document.body.style.userSelect = "none";
-    return () => {
-      document.body.style.userSelect = previous;
-    };
-  }, [resizing]);
-
-  /** 列宽优先取拖拽中的临时值，其次取已保存偏好；都没有则交给内容自适应。 */
-  const widthOf = (key: string): number | undefined =>
-    resizing?.key === key ? resizing.width : tablePrefs.widths[key];
-
-  // 全屏用固定层实现（联邦 iframe 里浏览器全屏 API 不可靠）；Esc 退出，
-  // 有弹窗叠在上面时让弹窗先处理 Esc，这里不抢。
-  useEffect(() => {
-    if (!fullscreen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      setFullscreen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [fullscreen]);
-  useBodyScrollLock(fullscreen);
 
   const [filterValues, setFilterValues] = useState<CrudFilterValues>({});
   /** 表头列筛选：一列一个条件，与筛选行的业务条件合并后一起下发。 */
@@ -616,18 +539,8 @@ export function CrudPage<T extends { id: string }>({
     return formatOrderBy(columnSort, column.sortKey ?? toSnakeCase(column.key), defaultOrderBy);
   }, [columnSort, columns, defaultOrderBy]);
 
-  const toggleColumnSort = (column: CrudColumn<T>) => {
-    if (!headerSortEnabled || column.sortable === false) return;
-    setColumnSort((current) => nextColumnSort(current, column.key));
-    setPage(1);
-  };
 
   /** 提交列宽偏好（松手 / 双击复位时调用一次）。 */
-  const changeColumnWidth = (key: string, width?: number) => {
-    const next: TablePrefs = { ...tablePrefs, widths: setColumnWidth(tablePrefs.widths, key, width) };
-    setTablePrefs(next);
-    writeTablePrefs(tablePrefsKey, next);
-  };
 
   const buildQuery = (): PageQuery => ({
     _page: page,
@@ -813,61 +726,11 @@ export function CrudPage<T extends { id: string }>({
   // 页面 columns 中开关列的位置不一，这里统一挪到操作列之前，不改各页面的声明顺序。
   // 排序/序号列、状态列、操作列是表格结构，始终显示，不参与隐藏与排序。
   const businessColumns = columns.filter((column) => !column.toggle);
-  const visibleBusinessColumns = applyColumnPrefs(businessColumns, tablePrefs);
-  /** 全部列被隐藏时的兜底：保留声明里的第一列，表格不能只剩操作列。 */
-  const regularColumns = visibleBusinessColumns.length > 0 ? visibleBusinessColumns : businessColumns.slice(0, 1);
+  const regularColumns = businessColumns;
   const toggleColumns = columns.filter((column) => column.toggle);
   const showActions = canEdit || canDelete || Boolean(rowActions);
-  /** 越靠前的开关列离右边越远：最后一个紧贴操作列，其余依次往左叠 104px。 */
-  const toggleRight = (index: number) =>
-    (showActions ? actionColumnWidth : 0) + (toggleColumns.length - 1 - index) * TOGGLE_COLUMN_WIDTH;
-  /**
-   * 量操作列的真实宽度：声明 1px 后列宽由内容决定，开关列的 right 偏移必须用实测值，
-   * 否则开关列会压在操作列下面。用 useLayoutEffect 在首帧绘制前完成测量，避免闪一下。
-   * rows.length 参与依赖，是因为表格要等首屏数据到位才挂载。
-   */
-  useLayoutEffect(() => {
-    const head = actionHeadRef.current;
-    if (!showActions || !head) {
-      setActionColumnWidth(0);
-      return;
-    }
-    const sync = () => {
-      const width = Math.round(head.getBoundingClientRect().width);
-      if (width > 0) setActionColumnWidth(width);
-    };
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(head);
-    return () => observer.disconnect();
-  }, [showActions, rows.length]);
-
-  useEffect(() => {
-    const scroll = tableScrollRef.current;
-    if (!scroll) return;
-    const sync = () => {
-      const widthOfPins = (selector: string) => [...scroll.querySelectorAll<HTMLElement>(selector)].reduce(
-        (sum, cell) => sum + cell.getBoundingClientRect().width,
-        0,
-      );
-      const leftWidth = widthOfPins("thead th.crud-pin-left");
-      const rightWidth = widthOfPins("thead th.crud-pin-right");
-      setCompactPins(shouldCompactPins(leftWidth, rightWidth, scroll.clientWidth));
-    };
-    sync();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(sync);
-    observer.observe(scroll);
-    const head = scroll.querySelector("thead tr");
-    if (head) observer.observe(head);
-    return () => observer.disconnect();
-  }, [rows.length, showSortColumn, toggleColumns.length, showActions, actionColumnWidth, regularColumns.length]);
 
   /** 单元格渲染顺序与表头一致；附带的固定信息由列在渲染序列中的位置决定。 */
-  const dataColumns = [
-    ...regularColumns.map((column, index) => ({ column, pinnedLeft: index === 0, right: undefined as number | undefined })),
-    ...toggleColumns.map((column, index) => ({ column, pinnedLeft: false, right: toggleRight(index) })),
-  ];
 
   const toggleTree = (row: T) => {
     const key = treeKeyOf(row);
@@ -1036,13 +899,6 @@ export function CrudPage<T extends { id: string }>({
           : seq ?? "--";
     const disabledTitle = hasActiveFilters ? "清除搜索与筛选条件后可调整排序" : "排序数据加载中";
     return (
-      <td
-        style={{ width: sortColumnWidth, minWidth: sortColumnWidth }}
-        className={cn(
-          "crud-pin-left sticky left-0 z-10 whitespace-nowrap border-r border-b border-line bg-surface px-3 align-middle group-hover:bg-row-hover",
-          cellPad,
-        )}
-      >
         <div className={cn("flex items-center gap-1", !isTreeTable && "justify-end")}>
           {isTreeTable && <span className="shrink-0" style={{ width: depth * 8 }} aria-hidden />}
           {isTreeTable &&
@@ -1104,7 +960,6 @@ export function CrudPage<T extends { id: string }>({
             </span>
           </span>
         </div>
-      </td>
     );
   };
 
@@ -1126,13 +981,6 @@ export function CrudPage<T extends { id: string }>({
     } finally {
       setRefreshing(false);
     }
-  };
-
-  /** 紧凑程度即时生效并记住：面板里没有保存按钮，改完就走。 */
-  const changeDensity = (density: TableDensity) => {
-    const next = { ...tablePrefs, density };
-    setTablePrefs(next);
-    writeTablePrefs(tablePrefsKey, next);
   };
 
   const saveColumnPrefs = () => {
@@ -1382,6 +1230,102 @@ export function CrudPage<T extends { id: string }>({
   // 「新建菜单菜单」这种重复，之前就是这样。
   const entityLabel = title.replace(/管理$/, "");
 
+  /** 单元格内容仍由页面声明决定（自定义 render / 开关 / 通用文本），母版只管表格骨架。 */
+  const renderCell = (column: CrudColumn<T>, row: T) => {
+    const text = (row as Record<string, unknown>)[column.key];
+    if (column.toggle) {
+      return (
+        <Switch
+          checked={Boolean(text)}
+          disabled={togglingId === row.id}
+          label={Boolean(text) ? column.toggle.labels?.on ?? "启用" : column.toggle.labels?.off ?? "停用"}
+          onChange={(next) => void toggleStatus(row, column, next)}
+        />
+      );
+    }
+    if (column.render) return column.render(row);
+    return (
+      <span
+        className={cn(
+          column.truncate && "block truncate",
+          column.truncate && (column.truncateClassName ?? "max-w-[320px]"),
+        )}
+        title={column.truncate && text !== null && text !== undefined ? String(text) : undefined}
+      >
+        <CellValue value={text} type={column.type} booleanLabels={column.booleanLabels} />
+      </span>
+    );
+  };
+
+  /** 业务列 → SpecColumn：固定、宽度、对齐、排序、列筛选与单元格渲染一次映射完。 */
+  const toSpecColumn = (column: CrudColumn<T>, fixed?: "left" | "right"): SpecColumn<T> => ({
+    key: column.key,
+    title: column.label,
+    width: fixed === "right" ? TOGGLE_COLUMN_WIDTH : undefined,
+    hideable: fixed !== "right",
+    fixed,
+    align: column.align ?? (column.type === "number" ? "right" : undefined),
+    className: column.className,
+    sortable: headerSortEnabled && column.sortable !== false,
+    filter: column.filter
+      ? {
+          ...(column.filter === true ? {} : column.filter),
+          // 表单必填即落库非空：这类列不给「为空 / 不为空」，与列筛选口径一致。
+          required: (column.filter === true ? false : column.filter.required) || requiredFilterFields.has(column.key),
+        }
+      : undefined,
+    render: (_value, row) => renderCell(column, row),
+  });
+
+  const specColumns: SpecColumn<T>[] = [
+    ...regularColumns.map((column, index) => toSpecColumn(column, index === 0 ? "left" : undefined)),
+    ...toggleColumns.map((column) => toSpecColumn(column, "right")),
+  ];
+  if (showActions) {
+    specColumns.push({
+      key: "__actions",
+      title: "操作",
+      fixed: "right",
+      align: "right",
+      sortable: false,
+      hideable: false,
+      render: (_value, row) => (
+        <div className="flex items-center justify-end gap-1.5">
+          {rowActions?.(row, {
+            reload,
+            openCreate,
+            setFilter: updateFilter,
+            setScope: selectScope,
+            remove,
+            canCreate,
+          })}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => void openEdit(row)}
+              aria-label={`编辑「${itemLabel(row)}」`}
+              title={`编辑「${itemLabel(row)}」`}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
+            >
+              <SquarePen size={14} />
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => void remove(row)}
+              aria-label={`删除「${itemLabel(row)}」`}
+              title={`删除「${itemLabel(row)}」`}
+              className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
+        </div>
+      ),
+    });
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {showHeader && (
@@ -1458,9 +1402,7 @@ export function CrudPage<T extends { id: string }>({
           aria-label={`${title}表格`}
           className={cn(
             "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border border-line bg-surface",
-            // 全屏用固定层而不是浏览器 Fullscreen API：联邦 iframe 里后者需要宿主授权，
-            // 这里只要盖住当前应用即可，Esc 退出。
-            fullscreen ? "fixed inset-0 z-[55] rounded-none" : "rounded-[14px] shadow-panel",
+            "rounded-[14px] shadow-panel",
           )}
         >
           {/* 搜索 / 筛选区：左边条件可横向滚动，右边「条数 + 表格工具」常驻不滚走。
@@ -1543,393 +1485,118 @@ export function CrudPage<T extends { id: string }>({
                   onCollapseAll={collapseAllTree}
                 />
               )}
-              <TableTools
-                columns={businessColumns.map((column) => ({ key: column.key, label: column.label }))}
-                prefs={tablePrefs}
-                onPrefsChange={setTablePrefs}
-                onDensityChange={changeDensity}
-                onSave={saveColumnPrefs}
-                onReset={resetColumnPrefs}
-                onRefresh={() => void refreshTable()}
-                refreshing={refreshing}
-                fullscreen={fullscreen}
-                onToggleFullscreen={() => setFullscreen((current) => !current)}
-              />
             </div>
           </div>
 
-          <div ref={tableScrollRef} data-compact-pins={compactPins || undefined} className="crud-table-scroll min-h-0 flex-1 overflow-auto">
-              <table aria-label={`${title}列表`} className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
-                <thead>
-                  <tr className="bg-sunken">
-                    {showSortColumn && (
-                      <th
-                        style={{ width: sortColumnWidth, minWidth: sortColumnWidth }}
-                        className={cn(
-                          "crud-pin-left sticky left-0 top-0 z-40 whitespace-nowrap border-r border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
-                          headPad,
-                        )}
-                      >
-                        排序
-                      </th>
-                    )}
-                    {regularColumns.map((column, index) => {
-                      const active = columnSort?.key === column.key ? columnSort.direction : null;
-                      const canSort = headerSortEnabled && column.sortable !== false;
-                      return (
-                        <th
-                          key={column.key}
-                          aria-sort={
-                            canSort
-                              ? active === "asc"
-                                ? "ascending"
-                                : active === "desc"
-                                  ? "descending"
-                                  : "none"
-                              : undefined
-                          }
-                          style={{
-                            width: widthOf(column.key),
-                            ...(index === 0 && showSortColumn ? { left: sortColumnWidth } : {}),
-                          }}
-                          className={cn(
-                            // 表头统一左对齐：数字列只让单元格右对齐，标题不跟着跑。
-                            "group/head sticky top-0 z-20 whitespace-nowrap border-b border-line-strong bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
-                            headPad,
-                            // 首列即身份/名称列：无论有无排序列都左固定；与排序列同级，高于普通表头和固定单元格。
-                            index === 0 && "crud-pin-left z-40 border-r border-line",
-                            index === 0 && !showSortColumn && "left-0",
-                          )}
-                        >
-                          <div className="flex min-w-0 items-center gap-1 pr-1.5">
-                            {canSort ? (
-                              <button
-                                type="button"
-                                onClick={() => toggleColumnSort(column)}
-                                title={`按「${column.label}」${active === "asc" ? "降序" : "升序"}排列`}
-                                className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded px-1 text-left transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                              >
-                                <span className="min-w-0 truncate">{column.label}</span>
-                                {active === "asc" ? (
-                                  <ArrowUp size={11} className="shrink-0 text-accent-strong" />
-                                ) : active === "desc" ? (
-                                  <ArrowDown size={11} className="shrink-0 text-accent-strong" />
-                                ) : (
-                                  <ChevronsUpDown
-                                    size={11}
-                                    // 未激活也常显淡箭头：只在 hover 出现时，用户会以为这一列不能排序。
-                                    className="shrink-0 opacity-40 transition-opacity group-hover/head:opacity-100"
-                                  />
-                                )}
-                              </button>
-                            ) : (
-                              <span className="min-w-0 flex-1 truncate px-1">{column.label}</span>
-                            )}
-                            {/* 未声明 filter 的列由组件自身返回 null，这里不用分支 */}
-                            <ColumnFilterTrigger
-                              column={column}
-                              value={columnFilters[column.key]}
-                              onChange={(value) => updateColumnFilter(column.key, value)}
-                              requiredFields={requiredFilterFields}
-                            />
-                          </div>
-                          <span
-                            role="separator"
-                            aria-orientation="vertical"
-                            aria-label={`调整「${column.label}」列宽`}
-                            title="拖拽调整列宽，双击恢复自适应"
-                            onPointerDown={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              const th = event.currentTarget.parentElement;
-                              if (!th) return;
-                              const startWidth =
-                                tablePrefs.widths[column.key] ?? th.getBoundingClientRect().width;
-                              event.currentTarget.setPointerCapture(event.pointerId);
-                              setResizing({
-                                key: column.key,
-                                startX: event.clientX,
-                                startWidth,
-                                width: Math.round(startWidth),
-                              });
-                            }}
-                            onPointerMove={(event) => {
-                              setResizing((current) => {
-                                if (!current || current.key !== column.key) return current;
-                                const width = Math.round(
-                                  Math.min(
-                                    COLUMN_WIDTH_MAX,
-                                    Math.max(
-                                      COLUMN_WIDTH_MIN,
-                                      current.startWidth + event.clientX - current.startX,
-                                    ),
-                                  ),
-                                );
-                                return width === current.width ? current : { ...current, width };
-                              });
-                            }}
-                            onPointerUp={(event) => {
-                              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-                                event.currentTarget.releasePointerCapture(event.pointerId);
-                              }
-                              if (resizing?.key === column.key) {
-                                changeColumnWidth(column.key, resizing.width);
-                              }
-                              setResizing(null);
-                            }}
-                            onPointerCancel={() => setResizing(null)}
-                            onDoubleClick={(event) => {
-                              event.stopPropagation();
-                              changeColumnWidth(column.key, undefined);
-                            }}
-                            className="absolute right-0 top-0 z-20 h-full w-1.5 cursor-col-resize touch-none select-none hover:bg-accent/40"
-                          />
-                        </th>
-                      );
-                    })}
-                    {toggleColumns.map((column, index) => (
-                      <th
-                        key={column.key}
-                        style={{ right: toggleRight(index), width: TOGGLE_COLUMN_WIDTH, minWidth: TOGGLE_COLUMN_WIDTH }}
-                        className={cn(
-                          "crud-pin-right sticky top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
-                          headPad,
-                          PIN_RIGHT_SHADOW,
-                        )}
-                      >
-                        {/* 开关列是右固定的状态列，同样要能筛：这一列以前只有标题，漏斗进不来。 */}
-                        <div className="flex min-w-0 items-center gap-1">
-                          <span className="min-w-0 truncate">{column.label}</span>
-                          <ColumnFilterTrigger
-                            column={column}
-                            value={columnFilters[column.key]}
-                            onChange={(value) => updateColumnFilter(column.key, value)}
-                            requiredFields={requiredFilterFields}
-                          />
-                        </div>
-                      </th>
-                    ))}
-                    {showActions && (
-                      <th
-                        ref={actionHeadRef}
-                        style={{ width: ACTION_COLUMN_WIDTH }}
-                        className={cn(
-                          "crud-pin-right sticky right-0 top-0 z-40 whitespace-nowrap border-l border-b border-line bg-sunken px-3 text-left text-[11px] font-semibold text-ink-soft",
-                          headPad,
-                          PIN_RIGHT_SHADOW,
-                        )}
-                      >
-                        操作
-                      </th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {query.isLoading || query.isError || rows.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={Number(showSortColumn) + dataColumns.length + toggleColumns.length + Number(showActions)}
-                        className="border-b border-line px-3 py-2"
-                      >
-                        <div className="flex min-h-[240px] items-center justify-center">
-                          {query.isLoading ? (
-                            <LoadingBlock />
-                          ) : query.isError ? (
-                            <ErrorBlock
-                              title="列表加载失败"
-                              error={
-                                query.error instanceof Error
-                                  ? query.error
-                                  : new Error("操作没有成功，也没有给出原因；请确认登录是否已过期，稍后再试。")
-                              }
-                              onRetry={() => void query.refetch()}
-                            />
-                          ) : (
-                            <EmptyState
-                              title={hasActiveFilters || activeScopeLabel ? "没有匹配的记录" : "暂无数据"}
-                              description={
-                                hasActiveFilters
-                                  ? [
-                                      appliedKeyword ? `关键字「${appliedKeyword}」` : null,
-                                      hasActiveFilterValues(filters, filterValues) ? "当前筛选条件" : null,
-                                      activeScopeLabel ? `分组「${activeScopeLabel}」` : null,
-                                    ]
-                                      .filter(Boolean)
-                                      .join("与") + "下没有记录；可清空关键字、重置筛选或切换到「全部」。"
-                                  : activeScopeLabel
-                                    ? `分组「${activeScopeLabel}」下还没有记录；可以切到「全部」查看其它分组，或在这里直接新建。`
-                                    : emptyDescription ??
-                                      "暂时没有查到记录。可能数据还没产生，也可能你的账号没有查看这类数据的权限。"
-                              }
-                              action={
-                                activeScopeLabel ? (
-                                  <Button variant="secondary" onClick={() => selectScope(null)}>
-                                    查看全部分组
-                                  </Button>
-                                ) : undefined
-                              }
-                            />
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ) : visibleRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      data-sort-row-id={row.id}
-                      aria-selected={onRowSelect ? selectedRowId === row.id : undefined}
-                      onClick={onRowSelect ? () => onRowSelect(row) : undefined}
-                      onKeyDown={
-                        onRowSelect
-                          ? (event) => {
-                              if (event.target !== event.currentTarget) return;
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                onRowSelect(row);
-                              }
-                            }
-                          : undefined
+          <SpecTable<T>
+            pageKey={`${prefix}-${isTreeTable ? "tree" : "page"}`}
+            fill
+            seq={false}
+            minWidth={760}
+            columns={specColumns}
+            dataSource={visibleRows}
+            rowKey="id"
+            loading={query.isLoading}
+            rowDrag={showSortColumn ? { render: (row) => renderSortCell(row) } : undefined}
+            onReload={() => void refreshTable()}
+            prefs={{
+              hidden: tablePrefs.hidden,
+              widths: tablePrefs.widths,
+              order: tablePrefs.order,
+              density: tablePrefs.density,
+            }}
+            onPrefsChange={(next) => {
+              const merged: TablePrefs = {
+                ...tablePrefs,
+                hidden: next.hidden ?? tablePrefs.hidden,
+                widths: next.widths ?? tablePrefs.widths,
+                order: next.order ?? tablePrefs.order,
+                density: next.density ?? tablePrefs.density,
+              };
+              setTablePrefs(merged);
+              writeTablePrefs(tablePrefsKey, merged);
+            }}
+            onSavePrefs={saveColumnPrefs}
+            onResetPrefs={resetColumnPrefs}
+            sort={columnSort ? { field: columnSort.key, dir: columnSort.direction } : null}
+            onSortChange={(next) => {
+              setColumnSort(next ? ({ key: next.field, direction: next.dir } as ColumnSort) : null);
+              setPage(1);
+            }}
+            sortable={headerSortEnabled}
+            pagination={
+              isTreeTable
+                ? false
+                : {
+                    current: page,
+                    pageSize: size,
+                    total,
+                    showSizeChanger: true,
+                    onChange: (nextPage, nextSize) => {
+                      if (nextSize !== size) {
+                        setSize(nextSize);
+                        setPage(1);
+                        return;
                       }
-                      tabIndex={onRowSelect ? 0 : undefined}
-                      className={cn(
-                        "group transition-colors duration-150 hover:bg-row-hover",
-                        dragState?.id === row.id && "bg-sunken/70 opacity-70",
-                        onRowSelect && "cursor-pointer outline-none focus-visible:bg-accent-soft/60",
-                        selectedRowId === row.id && "bg-accent-soft/70 hover:bg-accent-soft",
-                      )}
-                    >
-                      {renderSortCell(row)}
-                      {dataColumns.map(({ column, pinnedLeft, right }) => {
-                        const text = (row as Record<string, unknown>)[column.key];
-                        return (
-                      <td
-                        key={column.key}
-                        style={{
-                          // 表头与单元格共用同一列宽偏好，避免只有表头变宽、内容列不动。
-                          width: right !== undefined ? TOGGLE_COLUMN_WIDTH : widthOf(column.key),
-                          ...(right !== undefined ? { minWidth: TOGGLE_COLUMN_WIDTH } : {}),
-                          ...(right !== undefined ? { right } : {}),
-                          ...(pinnedLeft && showSortColumn ? { left: sortColumnWidth } : {}),
-                        }}
-                        className={cn(
-                          "border-b border-line/80 px-3 align-middle text-[12.5px] text-ink-soft",
-                          cellPad,
-                          (column.align === "right" || column.type === "number") && "text-right tabular-nums",
-                          pinnedLeft && "crud-pin-left sticky z-[15] border-r border-line bg-surface group-hover:bg-row-hover",
-                          pinnedLeft && !showSortColumn && "left-0",
-                              right !== undefined &&
-                                cn(
-                                  "crud-pin-right sticky z-[15] border-l border-line bg-surface group-hover:bg-row-hover",
-                                  PIN_RIGHT_SHADOW,
-                                ),
-                              column.className,
-                            )}
-                          >
-                            {column.toggle ? (
-                              <Switch
-                                checked={Boolean(text)}
-                                disabled={togglingId === row.id}
-                                label={
-                                  Boolean(text)
-                                    ? column.toggle.labels?.on ?? "启用"
-                                    : column.toggle.labels?.off ?? "停用"
-                                }
-                                onChange={(next) => void toggleStatus(row, column, next)}
-                              />
-                            ) : column.render ? (
-                              column.render(row) // 自定义 render 自己决定
-                            ) : (
-                              <span
-                                className={cn(
-                                  column.truncate && "block truncate",
-                                  column.truncate && (column.truncateClassName ?? "max-w-[320px]"),
-                                )}
-                                title={column.truncate && text !== null && text !== undefined ? String(text) : undefined}
-                              >
-                                <CellValue
-                                  value={text}
-                                  type={column.type}
-                                  booleanLabels={column.booleanLabels}
-                                />
-                              </span>
-                            )}
-                          </td>
-                        );
-                      })}
-                      {showActions && (
-                        <td
-                          style={{ width: ACTION_COLUMN_WIDTH }}
-                          className={cn(
-                            "crud-pin-right sticky right-0 z-[15] whitespace-nowrap border-l border-b border-line bg-surface px-3 text-right group-hover:bg-row-hover",
-                            actionCellPad,
-                            PIN_RIGHT_SHADOW,
-                          )}
-                        >
-                          <div className="flex items-center justify-end gap-1.5">
-                            {rowActions?.(row, {
-                              reload,
-                              openCreate,
-                              setFilter: updateFilter,
-                              setScope: selectScope,
-                              remove,
-                              canCreate,
-                            })}
-                            {canEdit && (
-                              // 操作列只放图标 + hint：文字按钮在窄屏会把操作列撑到 300px 以上，
-                              // 挤压开关列固定位置；完整含义交给 title / aria-label。
-                              <button
-                                type="button"
-                                onClick={() => void openEdit(row)}
-                                aria-label={`编辑「${itemLabel(row)}」`}
-                                title={`编辑「${itemLabel(row)}」`}
-                                className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-muted transition-colors hover:bg-sunken hover:text-ink"
-                              >
-                                <SquarePen size={14} />
-                              </button>
-                            )}
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => void remove(row)}
-                                aria-label={`删除「${itemLabel(row)}」`}
-                                title={`删除「${itemLabel(row)}」`}
-                                className="inline-flex size-7 items-center justify-center rounded-md border border-transparent text-danger transition-colors hover:bg-danger-soft"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-          {/* 分页固定在卡片底部，不随表格区滚动；树形表整棵树常驻，不分页 */}
-          {/* 分页固定在卡片底部，不随表格区滚动；树形表整棵树常驻，不分页。
-              条数只在这里出现一次，左上角工具栏不再重复显示「共 N 条」。 */}
-          {!isTreeTable ? (
-            <div className="shrink-0">
-              <Pagination
-                page={page}
-                size={size}
-                total={total}
-                onChange={setPage}
-                onSizeChange={(next) => {
-                  setSize(next);
-                  setPage(1);
-                }}
-              />
-            </div>
-          ) : (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-2.5">
-              <div className="text-[12px] text-muted">
-                共 <span className="tnum text-ink-soft">{total}</span> 条
-              </div>
-            </div>
-          )}
+                      setPage(nextPage);
+                    },
+                  }
+            }
+            columnFilters={columnFilters}
+            onColumnFiltersChange={setColumnFilters}
+            rowClassName={(row) =>
+              cn(
+                "group transition-colors duration-150 hover:bg-row-hover",
+                dragState?.id === row.id && "bg-sunken/70 opacity-70",
+                onRowSelect && "cursor-pointer outline-none focus-visible:bg-accent-soft/60",
+                selectedRowId === row.id && "bg-accent-soft/70 hover:bg-accent-soft",
+              )
+            }
+            onRow={(row) => ({
+              "aria-selected": onRowSelect ? selectedRowId === row.id : undefined,
+              tabIndex: onRowSelect ? 0 : undefined,
+              onClick: onRowSelect ? () => onRowSelect(row) : undefined,
+              onKeyDown: onRowSelect
+                ? (event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onRowSelect(row);
+                    }
+                  }
+                : undefined,
+            })}
+            locale={{
+              emptyText: query.isError ? (
+                <ErrorBlock title="列表加载失败" error={query.error} onRetry={() => void query.refetch()} />
+              ) : (
+                <EmptyState
+                  title={hasActiveFilters || activeScopeLabel ? "没有匹配的记录" : "暂无数据"}
+                  description={
+                    hasActiveFilters
+                      ? [
+                          appliedKeyword ? `关键字「${appliedKeyword}」` : null,
+                          hasActiveFilterValues(filters, filterValues) ? "当前筛选条件" : null,
+                          activeScopeLabel ? `分组「${activeScopeLabel}」` : null,
+                        ]
+                          .filter(Boolean)
+                          .join("与") + "下没有记录；可清空关键字、重置筛选或切换到「全部」。"
+                      : activeScopeLabel
+                        ? `分组「${activeScopeLabel}」下还没有记录；可以切到「全部」查看其它分组，或在这里直接新建。`
+                        : emptyDescription ??
+                          "暂时没有查到记录。可能数据还没产生，也可能你的账号没有查看这类数据的权限。"
+                  }
+                  action={
+                    activeScopeLabel ? (
+                      <Button variant="secondary" onClick={() => selectScope(null)}>
+                        查看全部分组
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ),
+            }}
+          />
         </section>
         {footerPanel}
       </div>

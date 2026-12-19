@@ -9,11 +9,10 @@ import {
 import { ChevronDown, ChevronRight, Columns3, Maximize2, Minimize2, RefreshCw } from "lucide-react";
 import { Button, EmptyState, LoadingBlock } from "@/components/ui/primitives";
 import type { ColumnType, TablePaginationConfig, TableProps } from "./table-types";
-import type { CrudCellType } from "./crud/cells";
 import {
   activeColumnFilters, buildColumnFilterParams,
 } from "./crud/column-filter";
-import type { ColumnFilterValues, ColumnFilterableColumn } from "./crud/column-filter";
+import type { ColumnFilterType, ColumnFilterValues, ColumnFilterableColumn } from "./crud/column-filter";
 import { ColumnFilterTrigger } from "./crud/column-filter-panel";
 import type { PageQuery } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
@@ -22,10 +21,19 @@ import "@/styles/spec-table.css";
 const SEQ_WIDTH = 56;
 const SELECT_WIDTH = 44;
 const EXPAND_WIDTH = 34;
-const MIN_WIDTH = 72;
-const MAX_WIDTH = 720;
+const ROW_DRAG_WIDTH = 44;
+export const MIN_WIDTH = 72;
+export const MAX_WIDTH = 720;
 
-type Density = "small" | "middle" | "default";
+export type Density = "small" | "middle" | "default";
+/** 列偏好：隐藏列、列宽、密度三件套，本地与服务端两种存法共用一份结构。 */
+export interface SpecPrefs {
+  hidden?: string[];
+  widths?: Record<string, number>;
+  density?: Density;
+  /** 业务列展示顺序（列 key）；未出现的列按声明顺序排在后面。 */
+  order?: string[];
+}
 export type SpecSort = { field: string; dir: "asc" | "desc" };
 export type SpecTool = "refresh" | "columns" | "density" | "fullscreen";
 
@@ -39,7 +47,7 @@ export interface SpecColumnFilter {
   /** 后端字段名，缺省按 `sortFields[dataIndex]` → dataIndex 转 snake_case。 */
   field?: string;
   /** 控件与运算符按此类型推断；枚举列有 `options` 时按枚举处理。 */
-  type?: CrudCellType;
+  type?: ColumnFilterType;
   /** 枚举列的静态选项。 */
   options?: { value: string; label: string }[];
   /** 枚举列的异步选项。 */
@@ -104,6 +112,27 @@ export interface SpecTableProps<T> extends Omit<TableProps<T>, "columns" | "pagi
   columns: SpecColumn<T>[];
   sortable?: boolean;
   seq?: boolean;
+  /**
+   * 列偏好受控：传了就完全以外部值为准（例如 adm 存服务端的用户列偏好），
+   * 不再读写 localStorage；不传则沿用本地偏好。
+   */
+  prefs?: SpecPrefs;
+  onPrefsChange?: (next: SpecPrefs) => void;
+  /** 列设置面板里的「保存为我的默认」；不传则隐藏该按钮。 */
+  onSavePrefs?: () => void;
+  /** 恢复默认列；不传则只清本地偏好。 */
+  onResetPrefs?: () => void;
+  /**
+   * 行拖拽排序：开启后左侧出现排序列，把行拖到另一行上回调 `onReorder(源下标, 目标下标)`。
+   * 排序落库与树形重排规则由调用方决定，母版只负责手势与列样式。
+   */
+  rowDrag?: {
+    /** 排序单元格内容由调用方渲染：序号口径、树形展开、上移下移都在业务侧，母版只给列与固定样式。 */
+    render: (record: T, index: number) => ReactNode;
+    /** 不传就只展示排序列（拖拽手势由 render 里的手柄自己实现）。 */
+    onReorder?: (from: number, to: number) => void;
+    label?: string;
+  };
   fill?: boolean;
   onReload?: () => void;
   toolbarLeft?: ReactNode;
@@ -159,15 +188,46 @@ export function SpecTable<T extends object>({
   sortFields, minWidth = 960, pagination, loading, dataSource = [], rowKey, locale,
   rowSelection, onRow, expandable, rowClassName, className, style,
   columnFilters = {}, onColumnFiltersChange,
+  prefs, onPrefsChange, onSavePrefs, onResetPrefs, rowDrag,
 }: SpecTableProps<T>) {
-  const [density, setDensity] = useState<Density>(() => readJson<Density>(`${pageKey}.density`, "small"));
+  const [localDensity, setLocalDensity] = useState<Density>(() => readJson<Density>(`${pageKey}.density`, "small"));
   const [fullscreen, setFullscreen] = useState(false);
   const [columnMenu, setColumnMenu] = useState(false);
-  const [widths, setWidths] = useState<Record<string, number>>(() => readJson(`${pageKey}.table.widths`, {}));
-  const [hidden, setHidden] = useState<string[]>(() => readJson(`${pageKey}.table.hidden`, []));
+  const [localWidths, setLocalWidths] = useState<Record<string, number>>(() => readJson(`${pageKey}.table.widths`, {}));
+  const [localHidden, setLocalHidden] = useState<string[]>(() => readJson(`${pageKey}.table.hidden`, []));
+  const [localOrder, setLocalOrder] = useState<string[]>(() => readJson(`${pageKey}.table.order`, []));
+  const rowDragWidth = ROW_DRAG_WIDTH;
+  const density = prefs?.density ?? localDensity;
+  const widths = prefs?.widths ?? localWidths;
+  const hidden = prefs?.hidden ?? localHidden;
+  const order = prefs?.order ?? localOrder;
+  /** 偏好写入：受控时交给外部持久化，本地模式直接落 localStorage。 */
+  const applyWidths = (updater: (prev: Record<string, number>) => Record<string, number>) => {
+    const next = updater(widths);
+    if (prefs) { onPrefsChange?.({ ...prefs, widths: next }); return; }
+    setLocalWidths(next);
+    writeJson(`${pageKey}.table.widths`, next);
+  };
+  const applyHidden = (next: string[]) => {
+    if (prefs) { onPrefsChange?.({ ...prefs, hidden: next }); return; }
+    setLocalHidden(next);
+    writeJson(`${pageKey}.table.hidden`, next);
+  };
+  const applyOrder = (next: string[]) => {
+    if (prefs) { onPrefsChange?.({ ...prefs, order: next }); return; }
+    setLocalOrder(next);
+    writeJson(`${pageKey}.table.order`, next);
+  };
+  const applyDensity = (next: Density) => {
+    if (prefs) { onPrefsChange?.({ ...prefs, density: next }); return; }
+    setLocalDensity(next);
+    writeJson(`${pageKey}.density`, next);
+  };
   const [, setResizing] = useState<string | null>(null);
   const dragRef = useRef<{ key: string; startX: number; startWidth: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** 行拖拽的源下标；拖拽不跨表格，放在组件内即可。 */
+  const dragRowRef = useRef<number | null>(null);
   const columnTriggerRef = useRef<HTMLButtonElement>(null);
   const columnPanelRef = useRef<HTMLDivElement>(null);
   const columnPanelId = `${pageKey}-columns`;
@@ -201,13 +261,12 @@ export function SpecTable<T extends object>({
       const drag = dragRef.current;
       if (!drag) return;
       const width = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(drag.startWidth + event.clientX - drag.startX)));
-      setWidths((prev) => ({ ...prev, [drag.key]: width }));
+      applyWidths((prev) => ({ ...prev, [drag.key]: width }));
     };
     const up = () => {
       if (!dragRef.current) return;
       dragRef.current = null;
       setResizing(null);
-      writeJson(`${pageKey}.table.widths`, widths);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -243,7 +302,21 @@ export function SpecTable<T extends object>({
     return { column, key, sortField, width, index };
   }), [columns, widths, sortFields, sortable, actionKey, actionFit]);
 
-  const visible = allColumns.filter(({ key }) => !hidden.includes(key));
+  /** 按用户保存的顺序排；没排过的列保持声明顺序追加在后，页面增删列不会打乱已有列。 */
+  const ranked = <V extends { key: string }>(list: V[]): V[] => {
+    if (order.length === 0) return list;
+    const rank = new Map(order.map((key, index) => [key, index]));
+    return [...list].sort((a, b) => (rank.get(a.key) ?? order.length) - (rank.get(b.key) ?? order.length));
+  };
+  // 结构列（开关列、操作列）始终显示，不参与隐藏。
+  const visible = ranked(allColumns.filter(({ key, column }) => column.hideable === false || !hidden.includes(key)));
+
+  // 当前排序的列名，工具条下方用它显示一枚可清除的排序条件
+  const sortTitle = useMemo(() => {
+    if (!sort) return "";
+    const hit = allColumns.find((item) => item.sortField && item.sortField === sort.field);
+    return hit && typeof hit.column.title === "string" ? hit.column.title : "";
+  }, [allColumns, sort]);
 
   // 声明了 filter 的列（按列 key 索引），表头漏斗与条件标签都用这一份
   const filterables = useMemo(() => {
@@ -302,6 +375,7 @@ export function SpecTable<T extends object>({
   const selected = new Set((rowSelection?.selectedRowKeys ?? []).map(String));
   const leftOffsets = useMemo(() => {
     let offset = 0;
+    if (rowDrag) offset += ROW_DRAG_WIDTH;
     if (seq) { offset += SEQ_WIDTH; }
     if (rowSelection) offset += rowSelection.columnWidth ?? SELECT_WIDTH;
     if (expandable) offset += EXPAND_WIDTH;
@@ -311,7 +385,7 @@ export function SpecTable<T extends object>({
       if (left !== undefined) offset += item.width;
       return left;
     });
-  }, [visible, seq, rowSelection, expandable]);
+  }, [visible, seq, rowSelection, expandable, rowDrag]);
   const rightOffsets = useMemo(() => {
     let offset = 0;
     return [...visible].reverse().map((item) => {
@@ -337,7 +411,7 @@ export function SpecTable<T extends object>({
   };
 
   const rowPadding = density === "default" ? "px-3 py-3" : density === "middle" ? "px-3 py-2" : "px-2.5 py-1.5";
-  const colCount = visible.length + (seq ? 1 : 0) + (rowSelection ? 1 : 0) + (expandable ? 1 : 0);
+  const colCount = visible.length + (seq ? 1 : 0) + (rowSelection ? 1 : 0) + (expandable ? 1 : 0) + (rowDrag ? 1 : 0);
 
   useEffect(() => {
     const scroll = scrollRef.current;
@@ -394,22 +468,75 @@ export function SpecTable<T extends object>({
                   tabIndex={-1}
                   className="absolute right-0 top-8 z-30 max-h-80 w-52 overflow-auto rounded-lg border border-line bg-surface p-2 shadow-float outline-none"
                 >
-                  {allColumns.map(({ key, column }) => (
-                    <label key={key} className="flex items-center gap-2 rounded px-2 py-1.5 text-[12px] text-ink-soft hover:bg-sunken">
-                      <input type="checkbox" checked={!hidden.includes(key)} onChange={() => setHidden((prev) => {
-                        const next = prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key];
-                        writeJson(`${pageKey}.table.hidden`, next); return next;
-                      })} />
-                      <span className="truncate">{typeof column.title === "string" ? column.title : key}</span>
-                    </label>
-                  ))}
+                  {(() => {
+                    // 上下移按「全部列 key 顺序」换位：隐藏列也参与，避免恢复显示后跳到末尾。
+                    const keys = ranked(allColumns).map((item) => item.key);
+                    const move = (index: number, delta: number) => {
+                      const to = index + delta;
+                      if (to < 0 || to >= keys.length) return;
+                      const next = [...keys];
+                      const [moved] = next.splice(index, 1);
+                      next.splice(to, 0, moved);
+                      applyOrder(next);
+                    };
+                    return ranked(allColumns).map(({ key, column }, index) => {
+                      const locked = column.hideable === false;
+                      return (
+                        <div key={key} className="flex items-center gap-1 rounded px-1 py-1 text-[12px] text-ink-soft hover:bg-sunken">
+                          <label className="flex min-w-0 flex-1 items-center gap-2 px-1">
+                            <input
+                              type="checkbox"
+                              checked={locked || !hidden.includes(key)}
+                              disabled={locked}
+                              title={locked ? "结构列始终显示" : undefined}
+                              onChange={() => {
+                                applyHidden(hidden.includes(key) ? hidden.filter((item) => item !== key) : [...hidden, key]);
+                              }}
+                            />
+                            <span className="truncate">{typeof column.title === "string" ? column.title : key}</span>
+                          </label>
+                          <button
+                            type="button"
+                            aria-label={`上移「${typeof column.title === "string" ? column.title : key}」`}
+                            disabled={index === 0}
+                            onClick={() => move(index, -1)}
+                            className="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
+                          >↑</button>
+                          <button
+                            type="button"
+                            aria-label={`下移「${typeof column.title === "string" ? column.title : key}」`}
+                            disabled={index === keys.length - 1}
+                            onClick={() => move(index, 1)}
+                            className="inline-flex size-5 items-center justify-center rounded text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-30"
+                          >↓</button>
+                        </div>
+                      );
+                    });
+                  })()}
+                  <button
+                    type="button"
+                    className="mt-1 flex w-full items-center justify-center gap-1 rounded border border-line px-2 py-1 text-[11.5px] text-muted transition-colors hover:border-accent hover:text-accent-strong"
+                    onClick={() => {
+                      if (onResetPrefs) { onResetPrefs(); return; }
+                      applyHidden([]);
+                      applyWidths(() => ({}));
+                      applyOrder([]);
+                    }}
+                  >恢复默认列</button>
+                  {onSavePrefs && (
+                    <button
+                      type="button"
+                      className="mt-1 flex w-full items-center justify-center gap-1 rounded border border-accent/40 bg-accent-soft px-2 py-1 text-[11.5px] text-accent-strong transition-colors hover:border-accent"
+                      onClick={onSavePrefs}
+                    >保存为我的默认</button>
+                  )}
                 </div>
               )}
             </div>
           )}
           {tools.includes("density") && (
             <select aria-label="表格密度" value={density} className="h-7 rounded-md border border-line bg-surface px-1 text-[11.5px]" onChange={(event) => {
-              const next = event.target.value as Density; setDensity(next); writeJson(`${pageKey}.density`, next);
+              applyDensity(event.target.value as Density);
             }}>
               <option value="small">紧凑</option><option value="middle">中等</option><option value="default">宽松</option>
             </select>
@@ -420,8 +547,19 @@ export function SpecTable<T extends object>({
         </div>
       </div>
 
-      {activeFilters.length > 0 && (
+      {(activeFilters.length > 0 || (sort && onSortChange)) && (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 pb-2">
+          {sort && onSortChange && (
+            <button
+              type="button"
+              title="点击清除排序"
+              onClick={() => onSortChange(null)}
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-sunken px-2 py-0.5 text-[11.5px] text-ink-soft transition-colors hover:border-accent hover:text-accent-strong"
+            >
+              排序：{sortTitle || sort.field}{sort.dir === "asc" ? " ↑" : " ↓"}
+              <span aria-hidden className="text-muted">×</span>
+            </button>
+          )}
           {activeFilters.map((item) => (
             <button
               key={item.key}
@@ -433,13 +571,15 @@ export function SpecTable<T extends object>({
               {item.label}<span aria-hidden className="text-muted">×</span>
             </button>
           ))}
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="rounded px-1 text-[11.5px] text-muted transition-colors hover:text-accent-strong"
-          >
-            清除全部
-          </button>
+          {activeFilters.length > 0 && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded px-1 text-[11.5px] text-muted transition-colors hover:text-accent-strong"
+            >
+              清除全部
+            </button>
+          )}
         </div>
       )}
 
@@ -453,7 +593,12 @@ export function SpecTable<T extends object>({
           </colgroup>
           <thead className="spec-head">
             <tr>
-              {seq && <th className={cn("spec-th text-right", rowSelection?.fixed !== false && "spec-sticky-left")} style={{ left: 0, width: SEQ_WIDTH }}>序号</th>}
+              {rowDrag && (
+                <th className="spec-th spec-sticky-left text-center" style={{ left: 0, width: rowDragWidth }}>
+                  {rowDrag.label ?? "排序"}
+                </th>
+              )}
+              {seq && <th className={cn("spec-th text-right", rowSelection?.fixed !== false && "spec-sticky-left")} style={{ left: rowDrag ? rowDragWidth : 0, width: SEQ_WIDTH }}>序号</th>}
               {rowSelection && (
                 <th className="spec-th text-center spec-sticky-left" style={{ left: seq ? SEQ_WIDTH : 0 }}>
                   {rowSelection.type === "checkbox" ? "选择" : ""}
@@ -516,7 +661,7 @@ export function SpecTable<T extends object>({
                         event.stopPropagation();
                         beginResize(event, key, widths[key] ?? (typeof column.width === "number" ? column.width : 150));
                       }}
-                      onDoubleClick={(event) => { event.stopPropagation(); setWidths((prev) => { const next = { ...prev }; delete next[key]; writeJson(`${pageKey}.table.widths`, next); return next; }); }}
+                      onDoubleClick={(event) => { event.stopPropagation(); applyWidths((prev) => { const next = { ...prev }; delete next[key]; return next; }); }}
                     />
                   </th>
                 );
@@ -542,9 +687,35 @@ export function SpecTable<T extends object>({
                   style={rowProps?.style}
                   onClick={rowProps?.onClick}
                 >
-                  {seq && <td className={cn("spec-td tnum text-right text-muted", "spec-sticky-left")} style={{ left: 0 }}>{rowIndex + 1}</td>}
+                  {rowDrag && (
+                    <td
+                      className="spec-td spec-sticky-left whitespace-nowrap"
+                      style={{ left: 0, width: rowDragWidth }}
+                      draggable={Boolean(rowDrag.onReorder)}
+                      onDragStart={(event) => {
+                        if (!rowDrag.onReorder) return;
+                        dragRowRef.current = rowIndex;
+                        event.dataTransfer.effectAllowed = "move";
+                      }}
+                      onDragOver={(event) => { if (dragRowRef.current !== null) event.preventDefault(); }}
+                      onDrop={(event) => {
+                        if (!rowDrag.onReorder) return;
+                        event.preventDefault();
+                        const from = dragRowRef.current;
+                        dragRowRef.current = null;
+                        if (from === null || from === rowIndex) return;
+                        rowDrag.onReorder(from, rowIndex);
+                      }}
+                      onDragEnd={() => { dragRowRef.current = null; }}
+                      onClick={(event) => event.stopPropagation()}
+                      title={rowDrag.onReorder ? "拖动调整顺序" : undefined}
+                    >
+                      {rowDrag.render(record, rowIndex)}
+                    </td>
+                  )}
+                  {seq && <td className={cn("spec-td tnum text-right text-muted", "spec-sticky-left")} style={{ left: rowDrag ? rowDragWidth : 0 }}>{rowIndex + 1}</td>}
                   {rowSelection && (
-                    <td className="spec-td text-center spec-sticky-left" style={{ left: seq ? SEQ_WIDTH : 0 }} onClick={(event) => event.stopPropagation()}>
+                    <td className="spec-td text-center spec-sticky-left" style={{ left: (rowDrag ? rowDragWidth : 0) + (seq ? SEQ_WIDTH : 0) }} onClick={(event) => event.stopPropagation()}>
                       <input
                         type={rowSelection.type === "checkbox" ? "checkbox" : "radio"}
                         aria-label="选择当前行"
@@ -554,7 +725,7 @@ export function SpecTable<T extends object>({
                     </td>
                   )}
                   {expandable && (
-                    <td className="spec-td spec-sticky-left" style={{ left: (seq ? SEQ_WIDTH : 0) + (rowSelection ? SELECT_WIDTH : 0) }}>
+                    <td className="spec-td spec-sticky-left" style={{ left: (rowDrag ? rowDragWidth : 0) + (seq ? SEQ_WIDTH : 0) + (rowSelection ? SELECT_WIDTH : 0) }}>
                       {hasChildren ? (
                         <button type="button" aria-label={expandable.expandedRowKeys?.includes(id) ? "收起子级" : "展开子级"} onClick={(event) => { event.stopPropagation(); toggleExpand(record); }}>
                           {expandable.expandedRowKeys?.includes(id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}

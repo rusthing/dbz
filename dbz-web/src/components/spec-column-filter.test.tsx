@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SpecTable, specColumnFilterParams, specFilterableColumns } from "./SpecTable";
 import type { SpecColumn } from "./SpecTable";
+import source from "./SpecTable.tsx?raw";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -80,5 +81,28 @@ describe("SpecTable 列筛选", () => {
     }));
     expect(html).toContain("名称包含「火焰」");
     expect(html).toContain("清除全部");
+  });
+});
+
+describe("母版列偏好与行拖拽", () => {
+  it("列偏好可以受控：外部给了 prefs 就不再读写本地", () => {
+    expect(source).toContain("prefs?: SpecPrefs");
+    expect(source).toContain("const density = prefs?.density ?? localDensity");
+    expect(source).toContain("const widths = prefs?.widths ?? localWidths");
+    expect(source).toContain("const hidden = prefs?.hidden ?? localHidden");
+    expect(source).toContain("if (prefs) { onPrefsChange?.(");
+  });
+
+  it("列设置面板能保存为默认与恢复默认，交给调用方落库", () => {
+    expect(source).toContain("onSavePrefs");
+    expect(source).toContain("保存为我的默认");
+    expect(source).toContain("onResetPrefs");
+  });
+
+  it("行拖拽排序只做手势，落库规则留给调用方", () => {
+    expect(source).toContain("render: (record: T, index: number) => ReactNode");
+    expect(source).toContain("rowDrag.onReorder(from, rowIndex)");
+    expect(source).toContain("rowDrag.render(record, rowIndex)");
+    expect(source).toContain("ROW_DRAG_WIDTH");
   });
 });

@@ -18,6 +18,8 @@ export interface ColumnType<T> {
   className?: string;
   /** 是否参与表头三态排序，缺省按表格的 `sortable` 与是否有 dataIndex 推断。 */
   sortable?: boolean;
+  /** 结构列（开关列、操作列）不可隐藏：列设置里仍列出，但勾选框禁用。 */
+  hideable?: boolean;
   render?: (value: any, record: T, index: number) => ReactNode;
   onHeaderCell?: () => Record<string, unknown>;
   [key: string]: unknown;

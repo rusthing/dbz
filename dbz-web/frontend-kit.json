@@ -51,7 +51,7 @@
     "src/components/crud/sort.test.ts",
     "src/components/crud/table-prefs.ts",
     "src/components/crud/table-prefs.test.ts",
-    "src/components/crud/table-tools.tsx",
+    "src/components/crud/table-states.test.ts",
     "src/components/crud/tree-utils.ts",
     "src/components/crud/tree-utils.test.ts",
     "src/components/layout/CommandPalette.tsx",
@@ -90,7 +90,11 @@
     "scripts/frontend-kit.mjs",
     "scripts/export-page-components.mjs",
     "vite-plugin-scope-utilities.mjs",
-    "vite-plugin-scope-utilities.d.mts"
+    "vite-plugin-scope-utilities.d.mts",
+    "src/components/SpecTable.tsx",
+    "src/components/table-types.ts",
+    "src/components/spec-column-filter.test.tsx",
+    "src/styles/spec-table.css"
   ],
   "optionalFiles": {
     "src/components/layout/AppShell.tsx": "使用 adm 标准外壳的端必须同步；声明 customShell 的端跳过，专用外壳放 components/<app>-shell/"

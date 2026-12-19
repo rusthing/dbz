@@ -10,7 +10,6 @@
 
 import type { PageQuery } from "@/lib/api-types";
 import { formatRangeText, rangeValueToMs } from "@/lib/date-range";
-import type { CrudCellType } from "./cells";
 import { toSnakeCase } from "./column-sort";
 import type { CrudDateRange, CrudFilterOption } from "./filters";
 
@@ -22,6 +21,9 @@ import type { CrudDateRange, CrudFilterOption } from "./filters";
  *
  * 同一字段不要在 `filters` 与列筛选里重复声明：参数同名，后合并的列筛选会覆盖筛选行的值。
  */
+/** 列类型：决定列筛选控件与运算符，也用于单元格渲染。 */
+export type ColumnFilterType = "text" | "code" | "datetime" | "date" | "boolean" | "id" | "number";
+
 export interface CrudColumnFilter {
   /** 后端字段名，缺省 `sortKey` → key 转 snake_case。 */
   field?: string;
@@ -87,7 +89,7 @@ export interface ResolvedColumnFilter {
 export interface ColumnFilterableColumn {
   key: string;
   label?: string;
-  type?: CrudCellType;
+  type?: ColumnFilterType;
   sortKey?: string;
   /** 状态开关列（启用 / 显示这类）：声明了 toggle 就是布尔列，即使没写 `type`。 */
   toggle?: unknown;
