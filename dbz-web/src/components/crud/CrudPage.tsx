@@ -45,6 +45,14 @@ import {
 } from "./filters";
 import type { CrudDateRange, CrudFilterDef, CrudFilterValue, CrudFilterValues } from "./filters";
 import {
+  activeColumnFilters,
+  buildColumnFilterParams,
+  hasActiveColumnFilters,
+  isColumnFilterActive,
+} from "./column-filter";
+import type { ColumnFilterValue, ColumnFilterValues, CrudColumnFilter } from "./column-filter";
+import { ColumnFilterTrigger } from "./column-filter-panel";
+import {
   applySortPreview,
   buildSortOrderMap,
   buildSortSequence,
@@ -67,6 +75,7 @@ import {
 import type { CrudField, FormMode } from "./fields";
 
 export type { CrudCellType } from "./cells";
+export type { ColumnFilterValue, ColumnFilterValues, CrudColumnFilter } from "./column-filter";
 export type { CrudFilterDef, CrudFilterType, CrudFilterOption } from "./filters";
 export type { CrudSortable } from "./sort";
 export type { CrudField, CrudFieldOption, FormMode } from "./fields";
@@ -84,6 +93,12 @@ export interface CrudColumn<T> {
   sortable?: boolean;
   /** 服务端排序字段，默认把 key 由 camelCase 转 snake_case（`updateMs` → `update_ms`）。 */
   sortKey?: string;
+  /**
+   * 表头列筛选（漏斗）。`true` 按列类型推断控件与运算符；对象形式覆盖字段名、
+   * 枚举选项与时间精度。只对真实数据库列开放：计算列（URN、权限数、登录时长）
+   * 后端解析不出列名会静默忽略，不要声明。
+   */
+  filter?: boolean | CrudColumnFilter;
   /** 不写时走统一单元格渲染；需要自定义徽标/组合展示时再使用 render。 */
   render?: (row: T) => ReactNode;
   /** 统一格式化类型，默认 text。日期毫秒、布尔、长 ID 一律声明类型，不要每页手写 formatMs。 */
@@ -493,6 +508,8 @@ export function CrudPage<T extends { id: string }>({
   useBodyScrollLock(fullscreen);
 
   const [filterValues, setFilterValues] = useState<CrudFilterValues>({});
+  /** 表头列筛选：一列一个条件，与筛选行的业务条件合并后一起下发。 */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
 
   const [editing, setEditing] = useState<{
     mode: FormMode;
@@ -532,6 +549,24 @@ export function CrudPage<T extends { id: string }>({
   const keywordName = keywordParamName(filters);
   const filterParams = useMemo(() => buildFilterParams(filters, filterValues), [filters, filterValues]);
   const filterKey = JSON.stringify(filterParams);
+  /**
+   * 表单里必填的字段 = 落库非空；这类列不提供「为空 / 不为空」，筛了也不会命中。
+   * 用 snake_case 名与列筛选取的数据库字段对齐（`toSnakeCase` 在 resolveColumnFilter 里）。
+   */
+  const requiredFilterFields = useMemo(
+    () => new Set(fields.filter((field) => field.required).map((field) => toSnakeCase(field.name))),
+    [fields],
+  );
+  // 列筛选与筛选行走同一套 `字段-op` 参数：合并时列筛选在后，同名参数以列筛选为准。
+  const columnFilterParams = useMemo(
+    () => buildColumnFilterParams(columns, columnFilters),
+    [columns, columnFilters],
+  );
+  const columnFilterKey = JSON.stringify(columnFilterParams);
+  const columnFilterChips = useMemo(
+    () => activeColumnFilters(columns, columnFilters),
+    [columns, columnFilters],
+  );
   const extraKey = JSON.stringify(extraQuery ?? {});
   const showScope = scopePanelVisible(scope);
   const effectiveScope = effectiveScopeValue(scope, scopeSelected);
@@ -601,6 +636,8 @@ export function CrudPage<T extends { id: string }>({
     _orderBy: orderBy,
     ...(extraQuery ?? {}),
     ...filterParams,
+    // 列筛选跟在筛选行之后：同一字段两处声明时以用户刚改的列筛选为准。
+    ...columnFilterParams,
     // 分组栏的选择优先级最高：页面不该再声明同名的普通筛选项。
     ...scopeParams,
   });
@@ -611,6 +648,7 @@ export function CrudPage<T extends { id: string }>({
     _orderBy: orderBy,
     ...(extraQuery ?? {}),
     ...filterParams,
+    ...columnFilterParams,
     ...scopeParams,
   });
 
@@ -619,7 +657,7 @@ export function CrudPage<T extends { id: string }>({
       prefix, isTreeTable ? "tree-list" : "page",
       ...(isTreeTable ? [] : [page, size]),
       appliedKeyword, orderBy,
-      extraKey, filterKey, scopeKey, reloadTick,
+      extraKey, filterKey, columnFilterKey, scopeKey, reloadTick,
     ],
     // search/page 与 search/list 是后端已暴露的检索接口，支持 `字段-op` 运算符（日期范围等）。
     queryFn: async () => {
@@ -642,7 +680,16 @@ export function CrudPage<T extends { id: string }>({
     // 只在当前页数据或选中 id 变化时校正；回调由页面 useCallback 保持稳定。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, selectedRowId, query.isLoading]);
-  const hasActiveFilters = Boolean(appliedKeyword) || hasActiveFilterValues(filters, filterValues);
+  /**
+   * 任何收窄都算激活：关键字、筛选行、表头列筛选。
+   * 这个判定同时控制「重置」按钮、树表自动展开和手动拖拽排序的开关——
+   * 列筛选漏算会让用户筛出几行后拖拽，提交的局部顺序把服务端全量顺序覆盖掉。
+   */
+  const hasActiveFilters =
+    Boolean(appliedKeyword) ||
+    hasActiveFilterValues(filters, filterValues) ||
+    hasActiveColumnFilters(columns, columnFilters);
+
 
   // tab / 左侧面板等外部收窄（extraQuery）变化时回到第一页，避免停在旧范围的越界页码上。
   useEffect(() => {
@@ -1281,9 +1328,10 @@ export function CrudPage<T extends { id: string }>({
     setPage(1);
   };
 
-  /** 重置全部非关键字筛选。 */
+  /** 重置全部非关键字筛选（含表头列筛选）。 */
   const clearFilters = () => {
     setFilterValues({});
+    setColumnFilters({});
     setPage(1);
   };
 
@@ -1305,6 +1353,20 @@ export function CrudPage<T extends { id: string }>({
       return next;
     });
     // 与筛选状态同批更新页码，避免先用旧 page + 新条件发一次请求。
+    setPage(1);
+  };
+
+  /**
+   * 更新一列的表头筛选。空白值、两端皆空的区间直接从状态里删除，
+   * 否则「清空输入框」会被当成一个激活条件，重置按钮与排序禁用会一直亮着。
+   */
+  const updateColumnFilter = (key: string, value: ColumnFilterValue | undefined) => {
+    setColumnFilters((current) => {
+      const next = { ...current };
+      if (value === undefined || !isColumnFilterActive(value)) delete next[key];
+      else next[key] = value;
+      return next;
+    });
     setPage(1);
   };
 
@@ -1431,6 +1493,21 @@ export function CrudPage<T extends { id: string }>({
 
               {filterBarExtra}
 
+              {/* 列筛选的条件标签：列被列设置隐藏后，表头入口没了，这里仍能看见并在一步内清掉。 */}
+              {columnFilterChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => updateColumnFilter(chip.key, undefined)}
+                  title={`清除筛选：${chip.label}`}
+                  aria-label={`清除筛选：${chip.label}`}
+                  className="inline-flex max-w-[220px] shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] text-accent-strong transition-colors hover:border-accent/50"
+                >
+                  <span className="truncate">{chip.label}</span>
+                  <X size={10} className="shrink-0 opacity-60" />
+                </button>
+              ))}
+
               {hasActiveFilters && (
                 // 重置紧跟在条件后，只保留惯用的回转箭头图标 + hint（与页面级重置共用同一颗组件）。
                 <ResetFiltersButton
@@ -1524,29 +1601,38 @@ export function CrudPage<T extends { id: string }>({
                             index === 0 && !showSortColumn && "left-0",
                           )}
                         >
-                          {canSort ? (
-                            <button
-                              type="button"
-                              onClick={() => toggleColumnSort(column)}
-                              title={`按「${column.label}」${active === "asc" ? "降序" : "升序"}排列`}
-                              className="flex w-full items-center justify-between gap-2 rounded px-1 text-left transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                            >
-                              <span className="min-w-0 truncate">{column.label}</span>
-                              {active === "asc" ? (
-                                <ArrowUp size={11} className="shrink-0 text-accent-strong" />
-                              ) : active === "desc" ? (
-                                <ArrowDown size={11} className="shrink-0 text-accent-strong" />
-                              ) : (
-                                <ChevronsUpDown
-                                  size={11}
-                                  // 未激活也常显淡箭头：只在 hover 出现时，用户会以为这一列不能排序。
-                                  className="shrink-0 opacity-40 transition-opacity group-hover/head:opacity-100"
-                                />
-                              )}
-                            </button>
-                          ) : (
-                            column.label
-                          )}
+                          <div className="flex min-w-0 items-center gap-1 pr-1.5">
+                            {canSort ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleColumnSort(column)}
+                                title={`按「${column.label}」${active === "asc" ? "降序" : "升序"}排列`}
+                                className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded px-1 text-left transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                              >
+                                <span className="min-w-0 truncate">{column.label}</span>
+                                {active === "asc" ? (
+                                  <ArrowUp size={11} className="shrink-0 text-accent-strong" />
+                                ) : active === "desc" ? (
+                                  <ArrowDown size={11} className="shrink-0 text-accent-strong" />
+                                ) : (
+                                  <ChevronsUpDown
+                                    size={11}
+                                    // 未激活也常显淡箭头：只在 hover 出现时，用户会以为这一列不能排序。
+                                    className="shrink-0 opacity-40 transition-opacity group-hover/head:opacity-100"
+                                  />
+                                )}
+                              </button>
+                            ) : (
+                              <span className="min-w-0 flex-1 truncate px-1">{column.label}</span>
+                            )}
+                            {/* 未声明 filter 的列由组件自身返回 null，这里不用分支 */}
+                            <ColumnFilterTrigger
+                              column={column}
+                              value={columnFilters[column.key]}
+                              onChange={(value) => updateColumnFilter(column.key, value)}
+                              requiredFields={requiredFilterFields}
+                            />
+                          </div>
                           <span
                             role="separator"
                             aria-orientation="vertical"
@@ -1611,7 +1697,16 @@ export function CrudPage<T extends { id: string }>({
                           PIN_RIGHT_SHADOW,
                         )}
                       >
-                        {column.label}
+                        {/* 开关列是右固定的状态列，同样要能筛：这一列以前只有标题，漏斗进不来。 */}
+                        <div className="flex min-w-0 items-center gap-1">
+                          <span className="min-w-0 truncate">{column.label}</span>
+                          <ColumnFilterTrigger
+                            column={column}
+                            value={columnFilters[column.key]}
+                            onChange={(value) => updateColumnFilter(column.key, value)}
+                            requiredFields={requiredFilterFields}
+                          />
+                        </div>
                       </th>
                     ))}
                     {showActions && (
