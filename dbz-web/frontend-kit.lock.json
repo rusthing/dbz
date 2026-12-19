@@ -66,7 +66,7 @@
     "src/lib/utils.test.ts": "0053c8f099bbd3c3fdb50f0bfa1547f97d9d77cbaad7cd311f0fde90a4bff8a8",
     "src/lib/utils.ts": "37a5fa4d12fc792b743ffad2b18ef4c315037efc1dd106bb2cf58f3a49f8ad02",
     "src/login/LoginShell.tsx": "f0a9e9c8c940bada0aac55f57363668a0f9fadcbb068b8eae3967578a4b3950a",
-    "src/login/brands.tsx": "520ba19457fb7520a0ecd5c93c55697852c50a17a79ac2b4c85aa612652da5ba",
+    "src/login/brands.tsx": "87143f142eec9a14a1605910aafe0dab3ec20df23104febb982a0f41689af6ed",
     "src/login/kit.css": "e9e625bc216e09b1f27021f4977d484b4c820256e375090e84267b795ae5d3ab",
     "src/pages/NotFoundPage.tsx": "9fe35b72c6ad7a2edc2a258aa8039ecdbccc66dd99f180d1049ba9f177388dcb",
     "src/pages/ProfilePage.tsx": "8e92f2b6e8af51fa9cf66cb073e98a92b3af83d0e47d7c0cabe63a22e9e34473",

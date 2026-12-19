@@ -16,7 +16,7 @@
 
 import type { ReactNode } from "react";
 
-export type BrandKey = "adm" | "jobx" | "msg" | "alarm" | "dbz" | "dtw" | "syn" | "oss";
+export type BrandKey = "adm" | "jobx" | "msg" | "alarm" | "dbz" | "dtw" | "syn" | "oss" | "smw";
 
 export interface SceneStat {
   value: string;
@@ -78,6 +78,7 @@ export const SUITE: Array<{ key: BrandKey; label: string }> = [
   { key: "dtw", label: "DTW" },
   { key: "syn", label: "Syn" },
   { key: "oss", label: "OSS" },
+  { key: "smw", label: "SMW" },
 ];
 
 /* ------------------------------------------------------------------ *
@@ -545,6 +546,38 @@ const synGlyph = (
 /* ------------------------------------------------------------------ *
  * 品牌配置 · 每站文案独立，不做统一默认
  * ------------------------------------------------------------------ */
+const smwGlyph = (
+  <svg viewBox="32 92 616 268" className="g-scene" role="img" aria-label="状态机实例流转、人工任务与定义发布">
+    <defs>
+      <linearGradient id="smw-stage" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#a5b4fc" stopOpacity="0.4" />
+        <stop offset="1" stopColor="#4f46e5" stopOpacity="0.05" />
+      </linearGradient>
+    </defs>
+    <circle cx="566" cy="76" r="132" fill="url(#smw-stage)" />
+    <circle cx="86" cy="360" r="108" fill="url(#smw-stage)" opacity="0.55" />
+
+    <text x="62" y="110" className="g-label">STATE MACHINE</text>
+    <circle cx="112" cy="182" r="34" className="g-card-a" />
+    <text x="92" y="187" className="g-t2">DRAFT</text>
+    <circle cx="272" cy="182" r="34" className="g-card" />
+    <text x="250" y="187" className="g-t2">REVIEW</text>
+    <circle cx="432" cy="182" r="34" className="g-card" />
+    <text x="416" y="187" className="g-t2">DONE</text>
+    <path d="M148 182h88m76 0h88" className="g-flow" />
+    <path d="M112 216v76h320v-76" className="g-flow" opacity="0.55" />
+    <text x="238" y="308" className="g-label">退回重提</text>
+
+    <rect x="512" y="150" width="112" height="64" rx="12" className="g-card" />
+    <rect x="528" y="188" width="72" height="6" rx="3" className="g-track" />
+    <rect x="528" y="188" width="46" height="6" rx="3" className="g-a" />
+
+    <path d="M144 246h330" className="g-line" />
+    <path d="M62 262h560" className="g-line" opacity="0.5" />
+    <text x="62" y="352" className="g-label">实例 · 任务 · 定义版本</text>
+  </svg>
+);
+
 export const BRANDS: Record<BrandKey, LoginBrand> = {
   adm: {
     tagline: "账号、角色、菜单与可见范围，集中授权。",
@@ -745,5 +778,30 @@ export const BRANDS: Record<BrandKey, LoginBrand> = {
     sceneCaption: "选择桶 → 上传文件 → 预览 / 下载 / 引用管理",
     stats: [{ value: "按桶", label: "文件引用", sub: "筛选与检索" }, { value: "SHA-256", label: "内容去重", sub: "服务端计算" }],
     glyph: ossGlyph,
+  },
+  smw: {
+    tagline: "定义发布先试跑，实例流转有人签。",
+    shortTerms: "实例 · 任务 · 定义",
+    key: "smw",
+    mark: "SM",
+    name: "状态机工作流",
+    en: "实例 · 任务 · 定义",
+    eyebrow: "状态机 · 人工任务",
+    headline: ["每个状态都写清楚，", "每步流转都留得住人。"],
+    description: "状态机定义、版本发布、流程实例与人工任务在同一处管理；发布前可试跑，运行中的实例能看轨迹、补作业、做迁移。",
+    features: ["定义按版本发布，试跑通过再上线", "人工任务支持签收、完成、退回与转办", "实例可查轨迹与子流程结果，异常作业可补跑"],
+    terms: "状态机 · 版本 · 实例 · 人工任务 · 补偿作业 · 授权",
+    storyFoot: "发布的是版本，运行的是实例；回退版本不影响已经跑起来的实例。",
+    formTitle: "登录状态机工作流",
+    formSubtitle: "使用统一账号登录；登录状态在各控制台之间通用。",
+    accountPlaceholder: "登录名 / 手机号 / 邮箱 / 身份证号",
+    passwordPlaceholder: "请输入口令",
+    submitLabel: "登录",
+    busyLabel: "正在校验…",
+    noteTitle: "定义与实例",
+    noteBody: "定义发布前必须通过试跑；实例按发布版本推进，已运行的实例不会被新版本改写。登录过期会自动回到登录页，重新登录后接着处理待办。",
+    sceneCaption: "定义版本 → 实例启动 → 人工任务 → 完成 / 退回",
+    stats: [{ value: "按版本", label: "定义发布", sub: "试跑通过才上线" }, { value: "全链路", label: "实例轨迹", sub: "可追溯" }],
+    glyph: smwGlyph,
   },
 };
