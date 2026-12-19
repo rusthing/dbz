@@ -12,6 +12,7 @@
  */
 
 import type { PageQuery } from "@/lib/api-types";
+import { rangeValueToMs } from "@/lib/date-range";
 
 /** 筛选控件类型。 */
 export type CrudFilterType = "keyword" | "select" | "boolean" | "date-range" | "entity";
@@ -193,23 +194,16 @@ export function normalizeDateTimeInput(value: string): string {
   return value;
 }
 
-/** 日期范围起点：date 与 datetime 均取所选日期/时刻的 00.000。 */
+/**
+ * 日期范围起点 / 终点：边界放大规则与时间范围组件共用一份实现（`lib/date-range.ts`），
+ * 避免「控件显示的区间」和「实际下发的区间」各写一套后对不上。
+ */
 function rangeStart(value: string | undefined, precision: "date" | "datetime"): number | undefined {
-  const parsed = parseDateTime(value);
-  if (!parsed || (precision === "datetime" && parsed.dateOnly)) return undefined;
-  return parsed.ms;
+  return rangeValueToMs(value, precision, "start");
 }
 
-/**
- * 日期范围终点：纯日期取当天末尾；datetime 未选秒时补到该分钟末，
- * 选了秒则补到该秒末，避免「到 10:30:30」漏掉同一秒内的毫秒记录。
- */
 function rangeEnd(value: string | undefined, precision: "date" | "datetime"): number | undefined {
-  const parsed = parseDateTime(value);
-  if (!parsed || (precision === "datetime" && parsed.dateOnly)) return undefined;
-  if (parsed.dateOnly) return parsed.ms + 24 * 60 * 60 * 1000 - 1;
-  if (precision === "date") return parsed.ms + 999;
-  return parsed.ms + (parsed.hasSeconds ? 999 : 59_999);
+  return rangeValueToMs(value, precision, "end");
 }
 
 /** 校验范围：两端都合法且开始不晚于结束。空端不参与比较。 */

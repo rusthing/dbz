@@ -10,6 +10,7 @@ import {
   type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import dayjs, { type Dayjs } from "dayjs";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle, Search, X } from "lucide-react";
 import {
   Badge as KitBadge, Button as KitButton, Checkbox as KitCheckbox,
@@ -347,19 +348,21 @@ export function Col({ children, span = 24, ...rest }: AnyRecord) {
 }
 
 export const DatePicker = {
+  // 统一时间范围组件：收起态一个按钮，展开后左列快捷区间、右侧手填起止。
   RangePicker({ value, onChange, showTime: _showTime, style }: { value?: [Dayjs | null, Dayjs | null] | null; onChange?: (value: [Dayjs, Dayjs] | null) => void; showTime?: boolean; style?: CSSProperties }) {
     const range: [Dayjs | null, Dayjs | null] = Array.isArray(value) && value.length >= 2 ? [value[0] ?? null, value[1] ?? null] : [null, null];
-    const set = (index: 0 | 1, text: string) => {
-      const next: [Dayjs | null, Dayjs | null] = [...range];
-      next[index] = text ? dayjs(text) : null;
-      onChange?.(next[0] && next[1] ? [next[0], next[1]] : null);
-    };
+    const format = (unit: Dayjs | null) => (unit && unit.isValid() ? unit.format("YYYY-MM-DDTHH:mm") : "");
     return (
-      <span className="inline-flex items-center gap-1" style={style}>
-        <input aria-label="开始时间" type="datetime-local" className="h-8 rounded-md border border-line bg-surface px-2 text-[12px] text-ink" value={range[0]?.format("YYYY-MM-DDTHH:mm") ?? ""} onChange={(e) => set(0, e.target.value)} />
-        <span className="text-muted">~</span>
-        <input aria-label="结束时间" type="datetime-local" className="h-8 rounded-md border border-line bg-surface px-2 text-[12px] text-ink" value={range[1]?.format("YYYY-MM-DDTHH:mm") ?? ""} onChange={(e) => set(1, e.target.value)} />
-      </span>
+      <DateRangePicker
+        style={style}
+        precision="datetime"
+        value={{ start: format(range[0]), end: format(range[1]) }}
+        onChange={(next) => {
+          const start = next.start ? dayjs(next.start) : null;
+          const end = next.end ? dayjs(next.end) : null;
+          onChange?.(start && end ? [start, end] : null);
+        }}
+      />
     );
   },
 };

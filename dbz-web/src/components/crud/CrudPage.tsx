@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, GripVertical, Plus, SquarePen, Trash2, X } from "lucide-react";
@@ -10,6 +10,7 @@ import { Button, EmptyState, ErrorBlock, Field, Input, LoadingBlock, PageHeader,
 import { Modal, useBodyScrollLock, useToast } from "@/components/ui/overlay";
 import { OptionButtons } from "@/components/ui/OptionButtons";
 import { TreeExpandControls } from "@/components/ui/tree-expand-controls";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import {
   DENSITY_ACTION_CELL_CLASS,
   DENSITY_CELL_CLASS,
@@ -40,7 +41,6 @@ import {
   hasActiveFilterValues,
   keywordParamName,
   keywordPlaceholder,
-  normalizeDateTimeInput,
   isValidDateRange,
 } from "./filters";
 import type { CrudDateRange, CrudFilterDef, CrudFilterValue, CrudFilterValues } from "./filters";
@@ -108,7 +108,13 @@ export interface CrudColumn<T> {
 
 /** 右固定列宽度：开关列按声明顺序叠在操作列左侧，偏移由这两个常量推算。 */
 const TOGGLE_COLUMN_WIDTH = 104;
-const ACTION_COLUMN_WIDTH = 160;
+/**
+ * 操作列只声明 1px：表格是 auto 布局，声明值参与「多余宽度按比例分配」，
+ * 写 160 会让只有一两个图标时也分到几百像素。声明 1px + `whitespace-nowrap`
+ * 后该列收敛到内容的 min-content（图标 + 间距 + 内边距，正好放下操作），
+ * 剩余宽度全部让给业务列；真实宽度仍由 ResizeObserver 量出来给开关列做 right 偏移。
+ */
+const ACTION_COLUMN_WIDTH = 1;
 /** 排序 / 序号列宽度：树形列要容纳层级缩进和 `1-2-3` 形式的序号。 */
 const SORT_COLUMN_WIDTH = 112;
 const TREE_SORT_COLUMN_WIDTH = 150;
@@ -246,43 +252,15 @@ function FilterControl({
 }) {
   if (def.type === "date-range") {
     const range = typeof value === "object" && value !== null ? value : {};
-    // 精度跟业务走：日期列选到天；毫秒时间戳列选到时分，避免日志类查询被整天放大。
-    const datetime = def.precision === "datetime";
-    const inputType = datetime ? "datetime-local" : "date";
-    const inputClass = cn("h-8 text-[12px]", datetime ? "w-[190px]" : "w-[132px]");
+    // 统一的时间范围选择器：收起时只占一个按钮，展开后是快捷区间 + 起止输入，
+    // 不再并排摆两个原生 input（筛选行里会被撑爆，且无法表达「近 7 天」这类常用区间）。
     return (
-      <div className="flex items-center gap-1.5 text-[11.5px] text-muted">
-        <span className="whitespace-nowrap">{def.label}</span>
-        <Input
-          type={inputType}
-          step={datetime ? 1 : undefined}
-          aria-label={`${def.label}开始`}
-          value={range.start ?? ""}
-          max={range.end || undefined}
-          onChange={(event) =>
-            onChange({
-              ...range,
-              start: datetime ? normalizeDateTimeInput(event.target.value) : event.target.value,
-            })
-          }
-          className={inputClass}
-        />
-        <span>~</span>
-        <Input
-          type={inputType}
-          step={datetime ? 1 : undefined}
-          aria-label={`${def.label}结束`}
-          value={range.end ?? ""}
-          min={range.start || undefined}
-          onChange={(event) =>
-            onChange({
-              ...range,
-              end: datetime ? normalizeDateTimeInput(event.target.value) : event.target.value,
-            })
-          }
-          className={inputClass}
-        />
-      </div>
+      <DateRangePicker
+        label={def.label}
+        precision={def.precision === "datetime" ? "datetime" : "date"}
+        value={range}
+        onChange={(next) => onChange(next)}
+      />
     );
   }
 
@@ -444,7 +422,7 @@ export function CrudPage<T extends { id: string }>({
    * 编辑 / 删除 实测 349px）。开关列的 right 偏移必须跟真实宽度走，否则固定列会叠在
    * 一起：开关列被操作列盖住，表头只剩一条缝。
    */
-  const [actionColumnWidth, setActionColumnWidth] = useState(ACTION_COLUMN_WIDTH);
+  const [actionColumnWidth, setActionColumnWidth] = useState(0);
   const actionHeadRef = useRef<HTMLTableCellElement | null>(null);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const [compactPins, setCompactPins] = useState(false);
@@ -797,10 +775,11 @@ export function CrudPage<T extends { id: string }>({
   const toggleRight = (index: number) =>
     (showActions ? actionColumnWidth : 0) + (toggleColumns.length - 1 - index) * TOGGLE_COLUMN_WIDTH;
   /**
-   * 量操作列的真实宽度：自动布局下它会按按钮内容撑开，写死的 160 只能当初始值。
+   * 量操作列的真实宽度：声明 1px 后列宽由内容决定，开关列的 right 偏移必须用实测值，
+   * 否则开关列会压在操作列下面。用 useLayoutEffect 在首帧绘制前完成测量，避免闪一下。
    * rows.length 参与依赖，是因为表格要等首屏数据到位才挂载。
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const head = actionHeadRef.current;
     if (!showActions || !head) {
       setActionColumnWidth(0);
