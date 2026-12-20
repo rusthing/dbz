@@ -7,7 +7,7 @@
  */
 
 import { Alert, App as AntdApp, Button, Radio, Tag, Typography } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useEffect, useState } from 'react';
 import { backupApi } from '../../api/backup';
 import type {

@@ -35,7 +35,7 @@ import {
   UploadOutlined,
 } from '@/components/icons';
 import { Alert, App as AntdApp, Button, Descriptions, Empty, Input, InputNumber, Segmented, Spin, Switch, Tabs, Tag, Tooltip, Typography } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import {
   useCallback,
   useEffect,
@@ -74,7 +74,7 @@ import type {
 } from '../../api/types';
 import StatusTag from '../../components/StatusTag';
 import { connectorRunStatusDic, kafkaConnectorStatusDic } from '../../dic';
-import { useAsync, type AsyncState } from '../../hooks/useAsync';
+import { useAsync, type AsyncState } from '@/lib/useAsync';
 import { errorMessage, formatMs, orDash, prettyJson, truncate } from '../../utils/format';
 import ControlPanelCanvas from './ControlPanelCanvas';
 import { ControlPanelTable } from './ControlPanelTable';

@@ -19,7 +19,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, App as AntdApp, Button, Empty, Input, Radio, Space, Spin, Tag, Tooltip, Typography } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import type { ColumnsType } from '@/components/table-types';
 import { ApiError } from '../../api/client';
 import { controlPlaneApi } from '../../api/control-plane';

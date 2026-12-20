@@ -25,8 +25,8 @@ import type {
 } from '../../api/types';
 import StatusTag, { type StatusDetail } from '../../components/StatusTag';
 import { kafkaConnectorStatusDic } from '../../dic';
-import { useAsync } from '../../hooks/useAsync';
-import { sortRows } from '../../lib/sort-rows';
+import { useAsync } from '@/lib/useAsync';
+import { sortRows } from '@/lib/table-sort';
 import { useClusterOptions } from '../../hooks/useOptions';
 import { EMPTY_TEXT, errorMessage, orDash } from '../../utils/format';
 import { SpecTable, type SpecSort } from '../../components/SpecTable';

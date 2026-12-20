@@ -35,7 +35,7 @@ import {
   kafkaSaslMechanismDic,
   kafkaSecurityProtocolDic,
 } from '../../dic';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { errorMessage, formatDuration, formatMs, orDash, shortId } from '../../utils/format';
 import KafkaBrokerForm from './KafkaBrokerForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';

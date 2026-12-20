@@ -7,7 +7,7 @@
  */
 
 import { Alert, App as AntdApp, Radio, Space, Spin } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useEffect, useState } from 'react';
 import { kafkaBrokerApi } from '../../api/kafka-broker';
 import { sinkConnectorApi } from '../../api/sink-connector';

@@ -9,7 +9,7 @@
  */
 
 import { Alert, App as AntdApp, Form, Input } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useEffect, useState } from 'react';
 import { kafkaBrokerApi } from '../../api/kafka-broker';
 import type {

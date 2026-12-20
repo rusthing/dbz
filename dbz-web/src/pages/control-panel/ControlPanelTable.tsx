@@ -24,7 +24,7 @@ import {
 } from '../../dic';
 import { SpecTable, filterSpecRows, type SpecColumn, type SpecSort } from '../../components/SpecTable';
 import type { ColumnFilterValues } from '@/components/crud/column-filter';
-import { sortRows } from '../../lib/sort-rows';
+import { sortRows } from '@/lib/table-sort';
 import { useMemo, useState } from 'react';
 
 /** 状态折算：与图形视图的属性面板同一套字典，不新增口径。 */

@@ -15,8 +15,8 @@ import {
 } from '../../components/SpecTable';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
-import { useAsync } from '../../hooks/useAsync';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { useAsync } from '@/lib/useAsync';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { formatMs, orDash, shortId } from '../../utils/format';
 import { errorFamilyLabel } from './evidence';
 import { ErrorBlock } from './evidence';
@@ -82,7 +82,7 @@ export default function QueuePanel({
     {},
     Math.max(1, Math.min(200, Number(initialParams.get('gSize')) || 10)),
     'dbz-dead-letter-groups',
-    Math.max(1, Number(initialParams.get('gPage')) || 1),
+    { initialPageNum: Math.max(1, Number(initialParams.get('gPage')) || 1) },
   );
   const overview = useAsync(
     () => deadLetterApi.overview(),

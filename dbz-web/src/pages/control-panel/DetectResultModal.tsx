@@ -12,7 +12,7 @@
  */
 
 import { Alert, Badge, Descriptions, Space, Tag, Typography } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import type {
   DbzConnectorDetectItemVo,
   DbzKafkaConnectDetectVo,

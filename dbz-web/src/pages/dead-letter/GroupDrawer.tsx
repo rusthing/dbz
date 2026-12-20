@@ -1,17 +1,18 @@
 /** 问题组详情：影响计数、处置建议、组内记录与不可变重投历史。 */
 import { Alert, Button, Input, Select, Space, Tag, Tooltip, Typography } from '@/components/legacy-ui';
-import { Drawer } from '../../lib/federated-overlay';
+import { Drawer } from '@/components/ui/compat';
 import { CheckOutlined, RedoOutlined, UndoOutlined } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
 import type {
+  DbzDeadLetterAttemptVo,
   DbzDeadLetterGroupVo,
   DbzDeadLetterRecordSummaryVo,
   DeadLetterStatus,
   Id,
 } from '../../api/types';
-import { useAsync } from '../../hooks/useAsync';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { useAsync } from '@/lib/useAsync';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
 import { formatMs, orDash, shortId } from '../../utils/format';
 import StatusTag from '../../components/StatusTag';
@@ -72,7 +73,7 @@ export default function GroupDrawer({
     [groupId],
     fallback ?? null,
     'dbz-dead-letter-group-detail',
-    false,
+    { keepPrevious: false },
   );
   const group = groupState.data ?? fallback ?? null;
   const { hasPerm } = useAuth();
@@ -92,14 +93,14 @@ export default function GroupDrawer({
     {},
     8,
     `dbz-dead-letter-group-records:${groupId}`,
-    1, true, false,
+    { initialPageNum: 1 },
   );
-  const attemptsQuery = usePagedQuery(
+  const attemptsQuery = usePagedQuery<DbzDeadLetterAttemptVo>(
     (params) => deadLetterApi.groupAttempts(groupId, params),
     { includePayload: true },
     5,
     `dbz-dead-letter-group-attempts:${groupId}`,
-    1, true, false,
+    { initialPageNum: 1 },
   );
 
   useEffect(() => {

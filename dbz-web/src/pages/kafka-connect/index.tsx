@@ -37,7 +37,7 @@ import StatusTag from '../../components/StatusTag';
 import type { StatusDetail } from '../../components/StatusTag';
 import { dicOptions, kafkaConnectStatusDic } from '../../dic';
 import { useBrokerOptions } from '../../hooks/useOptions';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
 import KafkaConnectForm from './KafkaConnectForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';

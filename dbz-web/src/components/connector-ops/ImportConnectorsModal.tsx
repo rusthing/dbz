@@ -9,7 +9,7 @@
  */
 
 import { Alert, App as AntdApp, Button, Select, Tag, Typography } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useEffect, useMemo, useState, type HTMLAttributes } from 'react';
 import { kafkaConnectorApi } from '../../api/kafka-connector';
 import { sinkConnectorApi } from '../../api/sink-connector';

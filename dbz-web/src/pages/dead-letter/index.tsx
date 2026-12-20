@@ -8,7 +8,7 @@ import {
   Alert, App as AntdApp, Button, Card, Checkbox, Input, Popover,
   Space, Tabs, Tag, Tooltip, Typography,
 } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useConfirm } from '@/components/ui/overlay';
 import {
   CheckOutlined, DeleteOutlined, ExportOutlined,
@@ -19,16 +19,16 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { deadLetterApi } from '../../api/dead-letter';
 import { sinkConnectorApi } from '../../api/sink-connector';
-import { toApiError } from '../../hooks/usePagedQuery';
+import { toApiError } from '@/lib/usePagedQuery';
 import type {
-  DbzDeadLetterGroupVo, DbzDeadLetterVo, DeadLetterStatus, Id,
+  DbzDeadLetterAttemptVo, DbzDeadLetterGroupVo, DbzDeadLetterVo, DeadLetterStatus, Id,
 } from '../../api/types';
 import StatusTag from '../../components/StatusTag';
 import {
   deadLetterFailureCategoryDic, deadLetterFailureSubtypeDic, deadLetterStatusDic, dicOptions,
 } from '../../dic';
-import { useAsync } from '../../hooks/useAsync';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { useAsync } from '@/lib/useAsync';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
 import {
   SpecTable, specColumnFilterParams, specFilterableColumns, type SpecColumn, type SpecSort,
@@ -143,16 +143,21 @@ export default function DeadLetterPage() {
   }, [], [], 'dbz-dead-letter-connectors');
 
   const records = usePagedQuery<DbzDeadLetterVo>(
-    (params) => deadLetterApi.search(params), {}, 10, 'dbz-dead-letter-page',
-    Math.max(1, Number(initialUrl.current.get('page')) || 1),
+    (params) => deadLetterApi.search(params),
+    {},
+    10,
+    'dbz-dead-letter-page',
+    { initialPageNum: Math.max(1, Number(initialUrl.current.get('page')) || 1) },
   );
   const runtime = useAsync(
     () => deadLetterApi.runtimeFaults(), [], null, 'dbz-dead-letter-runtime-faults',
   );
-  const recordAttempts = usePagedQuery(
+  const recordAttempts = usePagedQuery<DbzDeadLetterAttemptVo>(
     (params) => deadLetterApi.recordAttempts(recordId!, params),
-    { includePayload: true }, 5, `dbz-dead-letter-record-attempts:${recordId ?? 'none'}`,
-    1, Boolean(recordId), false,
+    { includePayload: true },
+    5,
+    `dbz-dead-letter-record-attempts:${recordId ?? 'none'}`,
+    { initialPageNum: 1, enabled: Boolean(recordId), keepPrevious: false },
   );
 
   const nameOf = useCallback((id: Id) => {

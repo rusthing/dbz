@@ -39,7 +39,7 @@
 
 import { Alert, AutoComplete, Button, Input, Segmented, Select, Space, Typography } from '@/components/legacy-ui';
 import { useMemo, useState } from 'react';
-import JsonEditor from './JsonEditor';
+import { JsonEditor } from '@/components/ui/JsonEditor';
 
 /** 编辑器适用的方向：上游（Debezium source）与下游（Kafka Connect sink）参数不同 */
 export type ConnectorKind = 'source' | 'sink';

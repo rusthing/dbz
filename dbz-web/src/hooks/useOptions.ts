@@ -11,7 +11,7 @@ import { kafkaBrokerApi } from '../api/kafka-broker';
 import { kafkaConnectApi } from '../api/kafka-connect';
 import { sourceConnectorApi } from '../api/source-connector';
 import type { DbzKafkaBrokerVo, DbzKafkaConnectVo, DbzSourceConnectorVo, Id } from '../api/types';
-import { useAsync } from './useAsync';
+import { useAsync } from '@/lib/useAsync';
 
 /** # Kafka 集群（broker）选项集合 */
 export interface BrokerOptions {

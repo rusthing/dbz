@@ -15,7 +15,7 @@
  */
 
 import { Alert, App as AntdApp, Button, Form, Input, Select } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useCallback, useEffect, useState } from 'react';
 import { kafkaBrokerApi } from '../../api/kafka-broker';
 import { kafkaConnectApi } from '../../api/kafka-connect';

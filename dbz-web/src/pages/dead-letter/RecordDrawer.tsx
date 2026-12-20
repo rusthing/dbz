@@ -1,7 +1,7 @@
 /** 单条死信完整证据、待投报文编辑与该记录的重投历史。 */
 import { Alert, Button, Col, Empty, Input, Row, Space, Tag, Typography } from '@/components/legacy-ui';
 import { DeleteOutlined, EditOutlined, RedoOutlined, SaveOutlined, UndoOutlined, WarningOutlined, CheckOutlined } from '@/components/icons';
-import { Drawer } from '../../lib/federated-overlay';
+import { Drawer } from '@/components/ui/compat';
 import type {
   DbzDeadLetterAttemptVo,
   DbzDeadLetterVo,

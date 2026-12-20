@@ -13,7 +13,7 @@ import {
   ThunderboltOutlined,
 } from '@/components/icons';
 import { App as AntdApp, Alert, Button, Card, Input, Space, Tag, Tooltip } from '@/components/legacy-ui';
-import { Drawer } from '../../lib/federated-overlay';
+import { Drawer } from '@/components/ui/compat';
 import { useState } from 'react';
 import { sourceConnectorApi } from '../../api/source-connector';
 import type { ConnectorRunStatus, DbzSourceConnectorVo, Id } from '../../api/types';
@@ -35,7 +35,7 @@ import { useControlledDelete } from '../../components/ControlledDeleteModal';
 import StatusTag from '../../components/StatusTag';
 import { connectorRunStatusDic, dicOptions } from '../../dic';
 import { useClusterOptions } from '../../hooks/useOptions';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { errorMessage, formatMs, orDash, prettyJson, shortId } from '../../utils/format';
 import SnapshotModal from './SnapshotModal';
 import SourceConnectorForm from './SourceConnectorForm';

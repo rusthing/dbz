@@ -14,7 +14,7 @@
  */
 
 import { App as AntdApp, Form, Input, Select } from '@/components/legacy-ui';
-import { Modal } from '../../lib/federated-overlay';
+import { Modal } from '@/components/ui/compat';
 import { useState } from 'react';
 import { sourceConnectorApi } from '../../api/source-connector';
 import type { DbzSourceConnectorVo, Id } from '../../api/types';

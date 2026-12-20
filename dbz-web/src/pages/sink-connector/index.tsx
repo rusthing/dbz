@@ -14,7 +14,7 @@ import {
   WarningOutlined,
 } from '@/components/icons';
 import { App as AntdApp, Alert, Button, Card, Input, Space, Tag, Tooltip } from '@/components/legacy-ui';
-import { Drawer } from '../../lib/federated-overlay';
+import { Drawer } from '@/components/ui/compat';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { sinkConnectorApi } from '../../api/sink-connector';
@@ -42,7 +42,7 @@ import { useControlledDelete } from '../../components/ControlledDeleteModal';
 import StatusTag from '../../components/StatusTag';
 import { connectorRunStatusDic, dicOptions } from '../../dic';
 import { useClusterOptions, useSourceOptions } from '../../hooks/useOptions';
-import { usePagedQuery } from '../../hooks/usePagedQuery';
+import { usePagedQuery } from '@/lib/usePagedQuery';
 import { errorMessage, formatMs, orDash, prettyJson, shortId } from '../../utils/format';
 import SinkConnectorForm from './SinkConnectorForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
