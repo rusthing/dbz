@@ -126,14 +126,41 @@ export function rangeValueFromInput(raw: string, precision: TimePrecision): stri
   return precision === "datetime" ? minuteText(date) : dateText(date);
 }
 
-export type RangePresetKey = "today" | "yesterday" | "last7" | "last30" | "thisMonth" | "lastMonth";
+export type RangePresetKey =
+  | "last30m"
+  | "last1h"
+  | "last2h"
+  | "last3h"
+  | "last6h"
+  | "last12h"
+  | "today"
+  | "yesterday"
+  | "last7"
+  | "last30"
+  | "thisMonth"
+  | "lastMonth";
 
 export interface RangePreset {
   key: RangePresetKey;
   label: string;
 }
 
-/** 与 antd 预设面板同序：先相对时间，再自然周期。 */
+/**
+ * 相对「现在」的小时档：起点 = 现在 - N，终点 = 现在。
+ *
+ * 只在 `datetime` 精度下提供——按天精度里「半小时前」和「今天」没有区别，
+ * 摆出来只会增加噪音。半小时档是历史轨迹、告警追查最常用的入口。
+ */
+export const RANGE_HOUR_PRESETS: RangePreset[] = [
+  { key: "last30m", label: "半小时" },
+  { key: "last1h", label: "1 小时" },
+  { key: "last2h", label: "2 小时" },
+  { key: "last3h", label: "3 小时" },
+  { key: "last6h", label: "6 小时" },
+  { key: "last12h", label: "12 小时" },
+];
+
+/** 自然周期档：与 antd 预设面板同序。 */
 export const RANGE_PRESETS: RangePreset[] = [
   { key: "today", label: "今天" },
   { key: "yesterday", label: "昨天" },
@@ -142,6 +169,36 @@ export const RANGE_PRESETS: RangePreset[] = [
   { key: "thisMonth", label: "本月" },
   { key: "lastMonth", label: "上月" },
 ];
+
+/** 各档位数（分钟）：相对档折算与「当前选中哪一档」都读这张表。 */
+const PRESET_MINUTES: Partial<Record<RangePresetKey, number>> = {
+  last30m: 30,
+  last1h: 60,
+  last2h: 120,
+  last3h: 180,
+  last6h: 360,
+  last12h: 720,
+};
+
+/** 该精度下可用的快捷档，按分组给面板渲染（相对现在一组、自然日一组）。 */
+export function presetGroups(precision: TimePrecision): Array<{ label: string; presets: RangePreset[] }> {
+  return precision === "datetime"
+    ? [
+        { label: "相对现在", presets: RANGE_HOUR_PRESETS },
+        { label: "按自然日", presets: RANGE_PRESETS },
+      ]
+    : [{ label: "按自然日", presets: RANGE_PRESETS }];
+}
+
+/** 当前时刻：面板里「现在」按钮与相对档共用同一口径（分钟精度）。 */
+export function nowValue(precision: TimePrecision): string {
+  return rangeValueOf(new Date(), precision);
+}
+
+/** 当前精度下全部可用的快捷档，用于匹配高亮。 */
+function presetsOf(precision: TimePrecision): RangePreset[] {
+  return precision === "datetime" ? [...RANGE_HOUR_PRESETS, ...RANGE_PRESETS] : RANGE_PRESETS;
+}
 
 /**
  * 计算预设对应的区间。
@@ -156,6 +213,14 @@ export function presetRange(
 ): DateRangeValue {
   const today = startOfDay(now);
   const endOf = (date: Date) => (precision === "datetime" ? date : startOfDay(date));
+  const minutes = PRESET_MINUTES[key];
+  if (minutes !== undefined) {
+    // 相对档：终点一律是「现在」，分钟精度落地时会被截到整分
+    return {
+      start: rangeValueOf(new Date(now.getTime() - minutes * MINUTE_MS), precision),
+      end: rangeValueOf(now, precision),
+    };
+  }
   switch (key) {
     case "today":
       return {
@@ -205,7 +270,7 @@ export function matchingPreset(
   precision: TimePrecision,
 ): RangePresetKey | null {
   if (rangeIsEmpty(range)) return null;
-  for (const preset of RANGE_PRESETS) {
+  for (const preset of presetsOf(precision)) {
     const candidate = presetRange(preset.key, now, precision);
     if (candidate.start === range.start && candidate.end === range.end) return preset.key;
   }

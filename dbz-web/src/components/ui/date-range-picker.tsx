@@ -5,15 +5,17 @@ import { CalendarRange, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { overlayPortalTarget } from "@/components/ui/overlay";
 import {
-  RANGE_PRESETS,
   formatRangeText,
   inputValueOf,
   matchingPreset,
+  nowValue,
+  presetGroups,
   presetRange,
   rangeIsEmpty,
   rangeIsValid,
   rangeValueFromInput,
   type DateRangeValue,
+  type RangePreset,
   type TimePrecision,
 } from "@/lib/date-range";
 
@@ -36,8 +38,9 @@ export interface DateRangePreset {
 }
 
 export interface DateRangePickerProps {
-  value: DateRangeValue;
-  onChange: (next: DateRangeValue) => void;
+  /** 表单内嵌时可省略：`Form.Item` 会把值注入进来。 */
+  value?: DateRangeValue;
+  onChange?: (next: DateRangeValue) => void;
   /** `date` 选到天（生日、生效日）；`datetime` 选到分（毫秒时间戳，如登录时间）。 */
   precision?: TimePrecision;
   /** 业务名，用于触发器与面板的无障碍标签，例如「登录时间」。 */
@@ -69,8 +72,8 @@ const sameRange = (a: DateRangeValue, b: DateRangeValue) =>
   (a.start ?? "") === (b.start ?? "") && (a.end ?? "") === (b.end ?? "");
 
 export function DateRangePicker({
-  value,
-  onChange,
+  value: valueProp,
+  onChange: onChangeProp,
   precision = "date",
   label,
   disabled = false,
@@ -89,6 +92,8 @@ export function DateRangePicker({
 
   const datetime = precision === "datetime";
   const inputType = datetime ? "datetime-local" : "date";
+  const value = valueProp ?? {};
+  const onChange = onChangeProp ?? (() => undefined);
   const text = formatRangeText(value, precision);
   const active = !rangeIsEmpty(value);
 
@@ -99,10 +104,16 @@ export function DateRangePicker({
     label: preset.label,
     value: resolve(preset),
   }));
-  const builtin: ResolvedPreset[] = RANGE_PRESETS.map((preset) => ({
-    key: preset.key,
-    label: preset.label,
-    value: presetRange(preset.key, new Date(), precision),
+  const builtinOf = (list: RangePreset[]): ResolvedPreset[] =>
+    list.map((preset) => ({
+      key: `builtin-${preset.key}`,
+      label: preset.label,
+      value: presetRange(preset.key, new Date(), precision),
+    }));
+  /** 业务自定义档并入第一组（相对现在）最前面，通用档跟在后面。 */
+  const groups = presetGroups(precision).map((group, index) => ({
+    label: group.label,
+    presets: index === 0 ? [...custom, ...builtinOf(group.presets)] : builtinOf(group.presets),
   }));
 
   const openPanel = () => {
@@ -112,8 +123,8 @@ export function DateRangePicker({
     setDraft({ start: inputValueOf(value.start, precision), end: inputValueOf(value.end, precision) });
     setPreview(null);
     const rect = node.getBoundingClientRect();
-    // 面板约 320px 高：下方放不下、上方更宽裕时向上翻，与表格工具面板同一套判断。
-    const height = 320;
+    // 面板约 300px 高（两组快捷档横排 + 起止输入）：下方放不下、上方更宽裕时向上翻。
+    const height = 300;
     const flip = rect.bottom + 6 + height > window.innerHeight && rect.top > height + 24;
     const left = Math.min(rect.left, Math.max(8, window.innerWidth - 420));
     setPosition(flip ? { top: Math.max(8, rect.top - 6 - height), left } : { top: rect.bottom + 6, left });
@@ -187,8 +198,10 @@ export function DateRangePicker({
       onBlur={() => setPreview((currentPreview) => (currentPreview && sameRange(currentPreview, preset.value) ? null : currentPreview))}
       onClick={() => apply(preset.value)}
       className={cn(
-        "rounded-md px-1.5 py-1.5 text-left text-[12.5px] transition-colors",
-        selected ? "bg-accent-soft text-accent-strong" : "text-ink-soft hover:bg-sunken hover:text-ink",
+        "truncate rounded-md border px-1 py-1.5 text-center text-[11.5px] transition-colors",
+        selected
+          ? "border-accent/50 bg-accent-soft text-accent-strong"
+          : "border-line text-ink-soft hover:border-accent/40 hover:bg-sunken hover:text-ink",
       )}
     >
       {preset.label}
@@ -252,33 +265,47 @@ export function DateRangePicker({
             style={position}
             className="fixed z-[58] w-[404px] rounded-xl border border-line bg-surface p-2.5 shadow-float outline-none"
           >
-            <div className="flex gap-2.5">
-              <div className="w-[112px] shrink-0 overflow-y-auto border-r border-line/70 pr-1.5" style={{ maxHeight: 268 }}>
-                <div className="px-1.5 pb-1 text-[11px] font-semibold text-muted">快捷选择</div>
-                <div role="listbox" aria-label="快捷时间范围" className="flex flex-col">
-                  {custom.map((preset) => renderPreset(preset, activeKey === preset.key))}
-                  {custom.length > 0 && <div className="my-1 border-t border-line/70" />}
-                  {builtin.map((preset) => renderPreset(preset, activeKey === preset.key))}
-                </div>
-              </div>
+            <div className="mb-1.5 flex items-baseline justify-between px-0.5">
+              <span className="text-[11px] font-semibold text-muted">快捷选择</span>
+              <span className="text-[10.5px] text-muted">点选立即生效</span>
+            </div>
 
-              <div className="flex min-w-0 flex-1 flex-col gap-2">
-                <label className="flex items-center gap-2 text-[11.5px] text-muted">
-                  <span className="w-8 shrink-0">开始</span>
-                  <input
-                    type={inputType}
-                    step={datetime ? 60 : undefined}
-                    aria-label={label ? `${label}开始` : "开始时间"}
-                    value={preview ? inputValueOf(preview.start, precision) : draft.start}
-                    max={preview ? undefined : draft.end || undefined}
-                    onChange={(event) => {
-                      setPreview(null);
-                      setDraft((currentDraft) => ({ ...currentDraft, start: event.target.value }));
-                    }}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-[11.5px] text-muted">
+            {/* 快捷档按组横排（6 列一行）：档位从 6 个加到 12 个后仍只占两三行，
+                不再靠纵向滚动去翻；业务自定义档排在第一组最前面。 */}
+            <div role="listbox" aria-label="快捷时间范围" className="flex flex-col gap-1.5">
+              {groups.map((group, index) => (
+                <div key={group.label}>
+                  <div className="mb-1 flex items-center gap-1.5 px-0.5">
+                    <span className="text-[10.5px] text-muted">{group.label}</span>
+                    {index === 0 && <span className="text-[10px] text-muted/60">按当前时刻折算</span>}
+                  </div>
+                  <div className="grid grid-cols-6 gap-1">
+                    {group.presets.map((preset) => renderPreset(preset, activeKey === preset.key))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="my-2 border-t border-line/70" />
+
+            <div className="flex flex-col gap-1.5">
+              <label className="flex items-center gap-2 text-[11.5px] text-muted">
+                <span className="w-8 shrink-0">开始</span>
+                <input
+                  type={inputType}
+                  step={datetime ? 60 : undefined}
+                  aria-label={label ? `${label}开始` : "开始时间"}
+                  value={preview ? inputValueOf(preview.start, precision) : draft.start}
+                  max={preview ? undefined : draft.end || undefined}
+                  onChange={(event) => {
+                    setPreview(null);
+                    setDraft((currentDraft) => ({ ...currentDraft, start: event.target.value }));
+                  }}
+                  className={inputClass}
+                />
+              </label>
+              <div className="flex items-center gap-1.5">
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-[11.5px] text-muted">
                   <span className="w-8 shrink-0">结束</span>
                   <input
                     type={inputType}
@@ -293,44 +320,56 @@ export function DateRangePicker({
                     className={inputClass}
                   />
                 </label>
+                {/* 追查类场景最常用的一步：结束时间直接落到此刻，省得手输分钟 */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreview(null);
+                    setDraft((currentDraft) => ({ ...currentDraft, end: nowValue(precision) }));
+                  }}
+                  title="把结束时间设为当前时刻"
+                  className="h-8 shrink-0 rounded-md border border-line-strong px-2 text-[11.5px] text-ink-soft transition-colors hover:border-accent/50 hover:text-ink"
+                >
+                  现在
+                </button>
+              </div>
 
-                <div className={cn("min-h-[18px] text-[11.5px]", invalid ? "text-danger" : "text-muted")}>
-                  {invalid ? "结束时间不能早于开始时间" : "只填一端表示单边条件"}
-                </div>
+              <div className={cn("min-h-[18px] text-[11.5px]", invalid ? "text-danger" : "text-muted")}>
+                {invalid ? "结束时间不能早于开始时间" : "只填一端表示单边条件"}
+              </div>
 
-                <div className="mt-auto flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft({ start: "", end: "" });
+                    setPreview(null);
+                  }}
+                  className="rounded-md px-2 py-1 text-[12px] text-muted transition-colors hover:bg-sunken hover:text-ink"
+                >
+                  清除
+                </button>
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setDraft({ start: "", end: "" });
-                      setPreview(null);
-                    }}
-                    className="rounded-md px-2 py-1 text-[12px] text-muted transition-colors hover:bg-sunken hover:text-ink"
+                    onClick={closeAndFocus}
+                    className="rounded-md border border-line-strong px-2.5 py-1 text-[12px] text-ink-soft transition-colors hover:bg-sunken"
                   >
-                    清除
+                    取消
                   </button>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={closeAndFocus}
-                      className="rounded-md border border-line-strong px-2.5 py-1 text-[12px] text-ink-soft transition-colors hover:bg-sunken"
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      disabled={invalid}
-                      onClick={() => apply(current)}
-                      className={cn(
-                        "rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
-                        invalid
-                          ? "cursor-not-allowed bg-sunken text-muted"
-                          : "bg-accent text-white hover:bg-accent-strong",
-                      )}
-                    >
-                      确定
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={invalid}
+                    onClick={() => apply(current)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors",
+                      invalid
+                        ? "cursor-not-allowed bg-sunken text-muted"
+                        : "bg-accent text-white hover:bg-accent-strong",
+                    )}
+                  >
+                    确定
+                  </button>
                 </div>
               </div>
             </div>

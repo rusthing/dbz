@@ -4,7 +4,9 @@ import {
   inputValueOf,
   matchingPreset,
   msToRangeValue,
+  nowValue,
   parseRangeValue,
+  presetGroups,
   presetRange,
   rangeDaySpan,
   rangeIsEmpty,
@@ -129,5 +131,36 @@ describe("毫秒互转（列表把后端字段存成 ms 时用）", () => {
     // datetime 精度只给日期视为非法，避免整天放大
     expect(rangeValueToMs("2026-12-19", "datetime", "start")).toBeUndefined();
     expect(rangeValueToMs("", "date", "start")).toBeUndefined();
+  });
+});
+
+describe("相对现在的小时档", () => {
+  it("半小时到 12 小时都以现在为终点、按小时回推", () => {
+    expect(presetRange("last30m", now, "datetime")).toEqual({ start: "2026-12-19T15:12", end: "2026-12-19T15:42" });
+    expect(presetRange("last1h", now, "datetime")).toEqual({ start: "2026-12-19T14:42", end: "2026-12-19T15:42" });
+    expect(presetRange("last3h", now, "datetime")).toEqual({ start: "2026-12-19T12:42", end: "2026-12-19T15:42" });
+    expect(presetRange("last12h", now, "datetime")).toEqual({ start: "2026-12-19T03:42", end: "2026-12-19T15:42" });
+  });
+
+  it("跨零点回推到前一天", () => {
+    const early = new Date(2026, 11, 19, 0, 20, 0, 0);
+    expect(presetRange("last1h", early, "datetime")).toEqual({ start: "2026-12-18T23:20", end: "2026-12-19T00:20" });
+  });
+
+  it("小时档参与高亮匹配，且不会误判自然日档", () => {
+    expect(matchingPreset({ start: "2026-12-19T15:12", end: "2026-12-19T15:42" }, now, "datetime")).toBe("last30m");
+    expect(matchingPreset({ start: "2026-12-19T14:42", end: "2026-12-19T15:42" }, now, "datetime")).toBe("last1h");
+    expect(matchingPreset({ start: "2026-12-19T00:00", end: "2026-12-19T15:42" }, now, "datetime")).toBe("today");
+  });
+
+  it("按天精度不提供小时档", () => {
+    const labels = presetGroups("date").flatMap((group) => group.presets.map((preset) => preset.label));
+    expect(labels).not.toContain("半小时");
+    expect(presetGroups("datetime").map((group) => group.label)).toEqual(["相对现在", "按自然日"]);
+  });
+
+  it("nowValue 与「现在」按钮同口径（分钟精度）", () => {
+    expect(nowValue("datetime")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+    expect(nowValue("date")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
