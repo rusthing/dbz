@@ -17,7 +17,7 @@ import type {
   KafkaSaslMechanism,
   KafkaSecurityProtocol,
 } from '../../api/types';
-import OptionButtons from '../../components/OptionButtons';
+import { OptionButtons } from '@/components/ui/OptionButtons';
 import { kafkaSaslMechanismDic, kafkaSecurityProtocolDic } from '../../dic';
 import { useCancelConfirm } from '../../hooks/useCancelConfirm';
 import { errorMessage } from '../../utils/format';
@@ -170,8 +170,10 @@ export default function KafkaBrokerForm({ open, record, onCancel, onSuccess }: K
           extra="TLS 需要证书与 CA 配置，暂不支持；这两项是能真正连上的取值。选了 SASL_PLAINTEXT 才需要下面的账号。"
           rules={[{ required: true, message: '请选择安全协议' }]}
         >
+          {/* 值由 Form.Item 注入，这里的空值只是「默认没选」的初值 */}
           <OptionButtons
             ariaLabel="安全协议"
+            value=""
             options={kafkaSecurityProtocolDic}
             onChange={() => undefined}
           />
@@ -186,6 +188,7 @@ export default function KafkaBrokerForm({ open, record, onCancel, onSuccess }: K
             >
               <OptionButtons
                 ariaLabel="SASL 机制"
+                value=""
                 options={kafkaSaslMechanismDic.filter((option) => option.value !== 0)}
                 onChange={() => undefined}
               />
