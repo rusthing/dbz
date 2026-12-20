@@ -75,7 +75,8 @@ import type {
 import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { connectorRunStatusDic, kafkaConnectorStatusDic } from '../../dic';
 import { useAsync, type AsyncState } from '@/lib/useAsync';
-import { errorMessage, formatMs, orDash, prettyJson, truncate } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { formatMs, orDash, prettyJson, truncate } from '@/lib/format';
 import ControlPanelCanvas from './ControlPanelCanvas';
 import { ControlPanelTable } from './ControlPanelTable';
 import { SpecTable } from '../../components/SpecTable';

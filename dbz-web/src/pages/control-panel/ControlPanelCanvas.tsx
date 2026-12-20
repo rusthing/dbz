@@ -55,7 +55,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Id } from '../../api/types';
-import { formatMs } from '../../utils/format';
+import { formatMs } from '@/lib/format';
 import { connectorRunStatusDic } from '../../dic';
 import { taskSummary, type ManagedConnectorRecord } from './model';
 import {

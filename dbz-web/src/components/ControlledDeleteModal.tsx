@@ -3,7 +3,7 @@ import { AuditPasswordField } from "@/components/ui/audit-password";
 import { Button } from "@/components/ui/primitives";
 import { Modal, useToast } from "@/components/ui/overlay";
 import { sm3 } from "@/lib/sm3";
-import { errorMessage } from "@/utils/format";
+import { errorMessage } from "@/lib/format";
 
 export interface ControlledDeleteTarget {
   title: string;

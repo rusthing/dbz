@@ -2,7 +2,8 @@
 import { Alert, Button, Tag, Typography } from '@/components/legacy-ui';
 import { ReloadOutlined, WarningOutlined } from '@/components/icons';
 import type { DbzDeadLetterRuntimeFaultsVo } from '../../api/types';
-import { errorMessage, formatMs, orDash } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { formatMs, orDash } from '@/lib/format';
 import type { ApiError } from '../../api/client';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 

@@ -23,7 +23,7 @@ import { sinkConnectorApi } from '../../api/sink-connector';
 import type { DbzSinkConnectorVo, DbzSourceConnectorVo, Id } from '../../api/types';
 import ConnectorConfigEditor, { checkConnectorConfig } from '../../components/ConnectorConfigEditor';
 import { useCancelConfirm } from '../../hooks/useCancelConfirm';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 
 interface FixedSource {
   id: Id;

@@ -36,7 +36,8 @@ import {
   kafkaSecurityProtocolDic,
 } from '../../dic';
 import { usePagedQuery } from '@/lib/usePagedQuery';
-import { errorMessage, formatDuration, formatMs, orDash, shortId } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { formatDuration, formatMs, orDash, shortId } from '@/lib/format';
 import KafkaBrokerForm from './KafkaBrokerForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';

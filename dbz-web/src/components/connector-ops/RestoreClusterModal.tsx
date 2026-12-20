@@ -15,7 +15,7 @@ import type {
   DbzBackupRestoreItemVo,
   DbzBackupRestoreVo,
 } from '../../api/types';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 import { SpecTable } from '../SpecTable';
 
 export interface RestoreClusterRequest {

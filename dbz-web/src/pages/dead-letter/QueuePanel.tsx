@@ -17,7 +17,7 @@ import type { ColumnFilterValues } from '../../components/crud/column-filter';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
 import { useAsync } from '@/lib/useAsync';
 import { usePagedQuery } from '@/lib/usePagedQuery';
-import { formatMs, orDash, shortId } from '../../utils/format';
+import { formatMs, orDash, shortId } from '@/lib/format';
 import { errorFamilyLabel } from './evidence';
 import { ErrorBlock } from './evidence';
 

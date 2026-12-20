@@ -23,7 +23,7 @@ import type {
   KafkaSaslMechanism,
   KafkaSecurityProtocol,
 } from '../api/types';
-import { EMPTY_TEXT } from '../utils/format';
+import { EMPTY_TEXT } from '@/lib/format';
 
 /** # 字典项 */
 export interface DicItem<V extends number = number> {

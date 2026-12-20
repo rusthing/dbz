@@ -20,7 +20,7 @@ import { sourceConnectorApi } from '../../api/source-connector';
 import type { DbzSourceConnectorVo, Id } from '../../api/types';
 import ConnectorConfigEditor, { checkConnectorConfig } from '../../components/ConnectorConfigEditor';
 import { useCancelConfirm } from '../../hooks/useCancelConfirm';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 
 interface SourceConnectorFormProps {
   open: boolean;

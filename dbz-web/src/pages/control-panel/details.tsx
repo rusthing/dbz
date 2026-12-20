@@ -16,7 +16,7 @@ import {
   kafkaSaslMechanismDic,
   kafkaSecurityProtocolDic,
 } from '../../dic';
-import { formatMs, orDash } from '../../utils/format';
+import { formatMs, orDash } from '@/lib/format';
 import { liveFailureReason, taskSummary, type ManagedConnectorRecord } from './model';
 
 /**

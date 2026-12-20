@@ -29,7 +29,8 @@ import { kafkaConnectorStatusDic } from '../../dic';
 import { useAsync } from '@/lib/useAsync';
 import { sortRows } from '@/lib/table-sort';
 import { useClusterOptions } from '../../hooks/useOptions';
-import { EMPTY_TEXT, errorMessage, orDash } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { EMPTY_TEXT, orDash } from '@/lib/format';
 import { SpecTable, type SpecSort } from '../../components/SpecTable';
 import { useMemo, useState } from 'react';
 

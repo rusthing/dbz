@@ -20,7 +20,7 @@ import type {
   DbzSourceConnectorVo,
   Id,
 } from '../../api/types';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 import {
   buildImportRows,
   canOverwriteImport,

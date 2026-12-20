@@ -15,7 +15,7 @@ import { kafkaConnectApi } from '../../api/kafka-connect';
 import { kafkaConnectorApi } from '../../api/kafka-connector';
 import type { DbzKafkaBrokerVo, DbzKafkaConnectVo } from '../../api/types';
 import { kafkaConnectorStatusDic } from '../../dic';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 import type {
   DetectItemStatus,
   DetectOutcome,

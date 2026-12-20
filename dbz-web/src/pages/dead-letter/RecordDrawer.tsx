@@ -12,7 +12,7 @@ import type { ApiError } from '../../api/client';
 import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { useAuth } from '../../auth/AuthContext';
 import { deadLetterFailureCategoryDic, deadLetterFailureSubtypeDic, deadLetterStatusDic } from '../../dic';
-import { formatMs, orDash, shortId } from '../../utils/format';
+import { formatMs, orDash, shortId } from '@/lib/format';
 import {
   AttemptTimeline,
   CopyButton,

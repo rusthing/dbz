@@ -21,7 +21,7 @@ import { kafkaBrokerApi } from '../../api/kafka-broker';
 import { kafkaConnectApi } from '../../api/kafka-connect';
 import type { DbzKafkaConnectVo, Id } from '../../api/types';
 import { useCancelConfirm } from '../../hooks/useCancelConfirm';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 
 interface KafkaConnectFormProps {
   open: boolean;

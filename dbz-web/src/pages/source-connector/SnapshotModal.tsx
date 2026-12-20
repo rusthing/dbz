@@ -40,7 +40,8 @@ import type {
   SignalChannel,
   SnapshotType,
 } from '../../api/types';
-import { EMPTY_TEXT, errorMessage, orDash } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { EMPTY_TEXT, orDash } from '@/lib/format';
 
 interface SnapshotModalProps {
   open: boolean;

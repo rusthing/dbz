@@ -16,7 +16,7 @@
 
 import { App as AntdApp, Switch } from '@/components/legacy-ui';
 import { useEffect, useState } from 'react';
-import { errorMessage } from '../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 
 interface EnabledSwitchProps {
   /** 当前启用状态，来自列表数据 */

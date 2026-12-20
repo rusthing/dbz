@@ -29,7 +29,8 @@ import {
 } from '../../dic';
 import { useAsync } from '@/lib/useAsync';
 import { usePagedQuery } from '@/lib/usePagedQuery';
-import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { formatMs, orDash, shortId } from '@/lib/format';
 import {
   SpecTable, specColumnFilterParams, specFilterableColumns, type SpecColumn, type SpecSort,
 } from '../../components/SpecTable';

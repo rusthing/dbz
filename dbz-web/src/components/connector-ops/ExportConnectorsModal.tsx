@@ -18,7 +18,7 @@ import type {
   DbzSinkConnectorVo,
   DbzSourceConnectorVo,
 } from '../../api/types';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 import {
   buildTransferFile,
   downloadJson,

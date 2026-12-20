@@ -3,7 +3,8 @@ import { App as AntdApp, Alert, Button, Empty, Spin, Tag, Typography } from '@/c
 import { CheckCircleOutlined, CloseOutlined, CopyOutlined, ReloadOutlined } from '@/components/icons';
 import type { DbzDeadLetterAttemptVo } from '../../api/types';
 import type { ApiError } from '../../api/client';
-import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
+import { formatMs, orDash, shortId } from '@/lib/format';
 
 const ERROR_FAMILY_LABELS: Record<string, string> = {
   transport_timeout: '传输 / 超时',

@@ -14,7 +14,7 @@ import {
   type DbzResetConnectorOffsetsVo,
 } from '../../api/control-plane';
 import type { DbzSinkConnectorVo, DbzSourceConnectorVo, Id } from '../../api/types';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 import { connectorConfigValueOf } from '../../pages/control-panel/details';
 import type { ManagedConnectorRecord } from '../../pages/control-panel/model';
 

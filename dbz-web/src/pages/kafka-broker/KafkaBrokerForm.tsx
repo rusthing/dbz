@@ -20,7 +20,7 @@ import type {
 import { OptionButtons } from '@/components/ui/OptionButtons';
 import { kafkaSaslMechanismDic, kafkaSecurityProtocolDic } from '../../dic';
 import { useCancelConfirm } from '../../hooks/useCancelConfirm';
-import { errorMessage } from '../../utils/format';
+import { errorMessage } from '@/lib/error-hints';
 
 interface KafkaBrokerFormProps {
   open: boolean;

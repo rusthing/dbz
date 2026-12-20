@@ -14,7 +14,7 @@ import type {
 import { useAsync } from '@/lib/useAsync';
 import { usePagedQuery } from '@/lib/usePagedQuery';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
-import { formatMs, orDash, shortId } from '../../utils/format';
+import { formatMs, orDash, shortId } from '@/lib/format';
 import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { useAuth } from '../../auth/AuthContext';
 import {
