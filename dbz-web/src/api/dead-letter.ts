@@ -36,6 +36,15 @@ export const deadLetterApi = {
   page: (params?: QueryParams): Promise<PageRx<DbzDeadLetterVo>> =>
     apiGetPage(BASE + '/page', params),
 
+  /**
+   * 分页查询（表头列筛选口径）。
+   *
+   * 与 `page` 同一份数据，额外解析 `字段-op` / `字段-0…` / `_keyword`：列筛选的字段
+   * 必须是实体列名（snake_case），驼峰业务参数在这里不生效（业务参数仍走 `page`）。
+   */
+  search: (params?: QueryParams): Promise<PageRx<DbzDeadLetterVo>> =>
+    apiGetPage(BASE + '/search/page', params),
+
   /** 当前保留死信的错误分析概览；connectorId/connectorName 可限定连接器 */
   overview: (params?: QueryParams): Promise<DbzDeadLetterOverviewVo> =>
     apiGet(BASE + '/overview', params),
@@ -44,11 +53,19 @@ export const deadLetterApi = {
   groupPage: (params?: QueryParams): Promise<PageRx<DbzDeadLetterGroupVo>> =>
     apiGetPage(BASE + '/group/page', params),
 
+  /** 问题组分页（表头列筛选口径，`字段-op` 走实体列名） */
+  groupSearch: (params?: QueryParams): Promise<PageRx<DbzDeadLetterGroupVo>> =>
+    apiGetPage(BASE + '/search/group/page', params),
+
   groupDetail: (id: string): Promise<DbzDeadLetterGroupVo> =>
     apiGet(`${BASE}/group/${encodeURIComponent(id)}`),
 
   groupRecords: (id: string, params?: QueryParams): Promise<PageRx<DbzDeadLetterRecordSummaryVo>> =>
     apiGetPage(`${BASE}/group/${encodeURIComponent(id)}/records`, params),
+
+  /** 组内记录分页（表头列筛选口径） */
+  groupRecordsSearch: (id: string, params?: QueryParams): Promise<PageRx<DbzDeadLetterRecordSummaryVo>> =>
+    apiGetPage(`${BASE}/search/group/${encodeURIComponent(id)}/records`, params),
 
   groupAttempts: (id: string, params?: QueryParams): Promise<PageRx<DbzDeadLetterAttemptVo>> =>
     apiGetPage(`${BASE}/group/${encodeURIComponent(id)}/attempts`, params),
@@ -75,6 +92,15 @@ export const deadLetterApi = {
   /** 保存修改后的待投报文（不重投），原始报文不覆盖 */
   editPayload: (input: DbzDeadLetterEditPayloadInput): Promise<DbzDeadLetterVo> =>
     apiPost(BASE + '/edit-payload', input),
+
+  /**
+   * 按列筛选口径清理：清理范围与 `search` 同源。
+   *
+   * 页面「清理」必须走这一支 —— 否则列表按列筛选缩小了范围，清理仍按旧的
+   * 业务参数执行，会出现「看到的是这几条、删掉的是另外几条」。
+   */
+  searchPurge: (input: DbzDeadLetterPurgeInput, params?: QueryParams): Promise<void> =>
+    apiDeleteWithBody(BASE + '/search/purge', input, params),
 
   /** 单条或批量废弃 */
   discard: (input: DbzDeadLetterDiscardInput): Promise<void> =>

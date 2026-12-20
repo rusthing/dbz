@@ -1,18 +1,19 @@
 /** 问题队列：紧凑概览、组合筛选、问题组分页；完整证据在抽屉中逐级打开。 */
-import { Alert, Button, DatePicker, Input, InputNumber, Select, Tag, Tooltip, Typography } from '@/components/legacy-ui';
+import { Alert, Button, Input, Select, Tag, Tooltip } from '@/components/legacy-ui';
 import { ResetFiltersButton } from '@/components/ui/primitives';
-import { FilterOutlined, ReloadOutlined, WarningOutlined } from '@/components/icons';
-import dayjs, { type Dayjs } from "@/lib/dayjs";
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
+import { ReloadOutlined, WarningOutlined } from '@/components/icons';
+import { useEffect, useMemo, useState } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
 import type {
   DbzDeadLetterGroupVo,
   DeadLetterStatus,
   Id,
 } from '../../api/types';
-import type { ApiError, QueryParams } from '../../api/client';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
-import type { ColumnsType } from '../../components/table-types';
+import type { ApiError } from '../../api/client';
+import {
+  SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort,
+} from '../../components/SpecTable';
+import type { ColumnFilterValues } from '../../components/crud/column-filter';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
 import { useAsync } from '../../hooks/useAsync';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
@@ -20,21 +21,19 @@ import { formatMs, orDash, shortId } from '../../utils/format';
 import { errorFamilyLabel } from './evidence';
 import { ErrorBlock } from './evidence';
 
+/**
+ * 组级条件：这三项不是某一列的值，而是跨记录的聚合条件，所以留在筛选行。
+ *
+ * - `keyword`：跨列关键字（连接器 / topic / 错误码族 / 异常类 / 记录键 / 归一化原因）；
+ * - `status`：组内「至少有一条该状态的记录」，组本身没有状态列；
+ * - `evidenceComplete`：证据是否完整，由概览卡片联动。
+ *
+ * 连接器、错误码、各类计数、最近失败时间、恢复判定都在组实体上，走表头列筛选。
+ */
 export interface GroupFilterDraft {
-  connectorId?: Id;
-  status?: DeadLetterStatus;
   keyword?: string;
-  topic?: string;
-  errorCode?: string;
-  errorFamily?: string;
-  recordKey?: string;
-  partition?: number;
-  offset?: number;
-  dlqTopic?: string;
-  dlqPartition?: number;
-  dlqOffset?: number;
+  status?: DeadLetterStatus;
   evidenceComplete?: boolean;
-  range?: [Dayjs | null, Dayjs | null] | null;
 }
 
 export const ERROR_FAMILY_OPTIONS = [
@@ -49,85 +48,14 @@ export const ERROR_FAMILY_OPTIONS = [
   { value: 'legacy', label: '历史回填' },
 ];
 
-export function groupFilterParams(draft: GroupFilterDraft): QueryParams {
-  return {
-    connectorId: draft.connectorId,
-    status: draft.status,
-    keyword: draft.keyword?.trim() || undefined,
-    topic: draft.topic?.trim() || undefined,
-    errorCode: draft.errorCode?.trim() || undefined,
-    errorFamily: draft.errorFamily || undefined,
-    recordKey: draft.recordKey?.trim() || undefined,
-    partition: draft.partition,
-    offset: draft.offset,
-    dlqTopic: draft.dlqTopic?.trim() || undefined,
-    dlqPartition: draft.dlqPartition,
-    dlqOffset: draft.dlqOffset,
-    evidenceComplete: draft.evidenceComplete,
-    startMs: draft.range?.[0]?.valueOf(),
-    endMs: draft.range?.[1]?.valueOf(),
-  };
-}
-
-function numberParam(params: URLSearchParams, key: string): number | undefined {
-  const raw = params.get(key);
-  if (raw === null || raw === '') return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : undefined;
-}
-
-export function initialGroupDraft(params: URLSearchParams): GroupFilterDraft {
-  // 老深链只有 connectorId/status/startMs；一旦用户操作过问题队列，就以 g* 为准，
-  // 不再从“全部死信记录”的旧条件回填，避免重置后又被旧筛选带回来。
-  const inheritLegacy = params.get('gInit') !== '1';
-  const legacyStatus = inheritLegacy ? numberParam(params, 'status') : undefined;
-  const status = numberParam(params, 'gStatus') ?? legacyStatus;
-  const evidence = params.get('gEvidence');
-  const start = numberParam(params, 'gStartMs') ?? (inheritLegacy ? numberParam(params, 'startMs') : undefined);
-  const end = numberParam(params, 'gEndMs') ?? (inheritLegacy ? numberParam(params, 'endMs') : undefined);
-  const range = start && end ? [dayjs(start), dayjs(end)] as [Dayjs, Dayjs] : null;
-  return {
-    connectorId: params.get('gConnectorId') ?? (inheritLegacy ? params.get('connectorId') : undefined) ?? undefined,
-    status: status === 0 || status === 1 || status === 2 || status === 3 ? status : undefined,
-    keyword: params.get('gKeyword') ?? undefined,
-    topic: params.get('gTopic') ?? undefined,
-    errorCode: params.get('gErrorCode') ?? undefined,
-    errorFamily: params.get('gFamily') ?? undefined,
-    recordKey: params.get('gRecordKey') ?? undefined,
-    partition: numberParam(params, 'gPartition'),
-    offset: numberParam(params, 'gOffset'),
-    dlqTopic: params.get('gDlqTopic') ?? undefined,
-    dlqPartition: numberParam(params, 'gDlqPartition'),
-    dlqOffset: numberParam(params, 'gDlqOffset'),
-    evidenceComplete: evidence === '0' ? false : evidence === '1' ? true : undefined,
-    range: range?.[0] && range?.[1] ? range : null,
-  };
-}
-
-function serializeDraft(draft: GroupFilterDraft): Record<string, string | undefined> {
-  return {
-    gConnectorId: draft.connectorId,
-    gStatus: draft.status === undefined ? undefined : String(draft.status),
-    gKeyword: draft.keyword?.trim() || undefined,
-    gTopic: draft.topic?.trim() || undefined,
-    gErrorCode: draft.errorCode?.trim() || undefined,
-    gFamily: draft.errorFamily,
-    gRecordKey: draft.recordKey?.trim() || undefined,
-    gPartition: draft.partition === undefined ? undefined : String(draft.partition),
-    gOffset: draft.offset === undefined ? undefined : String(draft.offset),
-    gDlqTopic: draft.dlqTopic?.trim() || undefined,
-    gDlqPartition: draft.dlqPartition === undefined ? undefined : String(draft.dlqPartition),
-    gDlqOffset: draft.dlqOffset === undefined ? undefined : String(draft.dlqOffset),
-    gEvidence: draft.evidenceComplete === undefined ? undefined : draft.evidenceComplete ? '1' : '0',
-    gStartMs: draft.range?.[0] ? String(draft.range[0].valueOf()) : undefined,
-    gEndMs: draft.range?.[1] ? String(draft.range[1].valueOf()) : undefined,
-  };
+/** 枚举选项值统一转字符串（参数按 `字段-0=值` 拼，后端按列类型解析）。 */
+function stringOptions(options: { value: string | number; label: string }[]) {
+  return options.map((item) => ({ value: String(item.value), label: item.label }));
 }
 
 export default function QueuePanel({
   initialParams,
   connectorOptions,
-  connectorsLoading,
   connectorsError,
   dataVersion,
   onOpenGroup,
@@ -137,7 +65,6 @@ export default function QueuePanel({
 }: {
   initialParams: URLSearchParams;
   connectorOptions: { value: Id; label: string }[];
-  connectorsLoading: boolean;
   connectorsError: ApiError | null;
   dataVersion: number;
   onOpenGroup: (group: DbzDeadLetterGroupVo) => void;
@@ -145,25 +72,21 @@ export default function QueuePanel({
   onSync: () => void;
   syncing: boolean;
 }) {
-  const [initial] = useState(() => initialGroupDraft(initialParams));
-  const [draft, setDraft] = useState<GroupFilterDraft>(initial);
-  const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(
-    initial.errorCode || initial.recordKey || initial.partition !== undefined ||
-    initial.offset !== undefined || initial.dlqTopic || initial.dlqPartition !== undefined ||
-    initial.dlqOffset !== undefined,
-  ));
+  const [draft, setDraft] = useState<GroupFilterDraft>({});
+  /** 表头列筛选：连接器 / 组内状态 / 错误族 / 计数 / 时间都在列上声明 */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [sort, setSort] = useState<SpecSort | null>(null);
 
   const groups = usePagedQuery<DbzDeadLetterGroupVo>(
-    (params) => deadLetterApi.groupPage(params),
-    { ...groupFilterParams(initial), _orderBy: 'lastSeenMs:desc,id:desc' },
+    (params) => deadLetterApi.groupSearch(params),
+    {},
     Math.max(1, Math.min(200, Number(initialParams.get('gSize')) || 10)),
     'dbz-dead-letter-groups',
     Math.max(1, Number(initialParams.get('gPage')) || 1),
   );
   const overview = useAsync(
-    () => deadLetterApi.overview({ connectorId: draft.connectorId }),
-    [draft.connectorId],
+    () => deadLetterApi.overview(),
+    [],
     null,
     'dbz-dead-letter-overview',
   );
@@ -176,49 +99,13 @@ export default function QueuePanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataVersion]);
 
-  const apply = (next: GroupFilterDraft) => {
-    setDraft(next);
-    groups.search(groupFilterParams(next));
-    onUrlChange({
-      ...serializeDraft(next),
-      gInit: '1',
-      gPage: undefined,
-      // 保留全部记录的旧筛选，切回 Tab 与浏览器返回时不丢；两套条件使用独立键。
-    });
-  };
-
-  const patch = (partial: Partial<GroupFilterDraft>) => apply({ ...draft, ...partial });
-
-  const reset = () => {
-    const next: GroupFilterDraft = {};
-    apply(next);
-    setSort(null);
-  };
-
-  const handleSort = (next: SpecSort | null) => {
-    setSort(next);
-    groups.search({
-      ...groups.filters,
-      _orderBy: next ? `${next.field}:${next.dir}` : 'lastSeenMs:desc,id:desc',
-    });
-  };
-
-  const advancedCount = [
-    draft.errorCode,
-    draft.recordKey,
-    draft.partition !== undefined,
-    draft.offset !== undefined,
-    draft.dlqTopic,
-    draft.dlqPartition !== undefined,
-    draft.dlqOffset !== undefined,
-  ].filter(Boolean).length;
-
-  const columns = useMemo<ColumnsType<DbzDeadLetterGroupVo>>(() => [
+  const columns = useMemo<SpecColumn<DbzDeadLetterGroupVo>[]>(() => [
     {
       title: '优先问题',
       key: 'issue',
       width: 300,
       fixed: 'left',
+      filter: { field: 'error_code', type: 'text', required: false },
       render: (_, group) => (
         <div className="dbz-group-issue-cell">
           <div className="dbz-group-issue-title">
@@ -241,6 +128,12 @@ export default function QueuePanel({
       title: '连接器 / Topic',
       key: 'connector',
       width: 190,
+      filter: {
+        field: 'connector_id',
+        type: 'number',
+        required: true,
+        options: stringOptions(connectorOptions),
+      },
       render: (_, group) => (
         <div className="dbz-group-connector-cell">
           <span className="dbz-ellipsis" title={group.connectorName}>{orDash(group.connectorName)}</span>
@@ -251,28 +144,45 @@ export default function QueuePanel({
     },
     {
       title: '待处理',
+      key: 'pendingCount',
       dataIndex: 'pendingCount',
       width: 82,
       align: 'right',
       sorter: true,
+      filter: { field: 'pending_count', type: 'number' },
       render: (value: number) => <strong className={value > 0 ? 'dbz-num-danger' : 'dbz-num-muted'}>{value}</strong>,
     },
-    { title: '已写回待核实', dataIndex: 'retriedCount', width: 112, align: 'right', sorter: true },
+    {
+      title: '已写回待核实', key: 'retriedCount', dataIndex: 'retriedCount', width: 112, align: 'right', sorter: true,
+      filter: { field: 'retried_count', type: 'number' },
+    },
     { title: '人工 / 废弃', key: 'closedCounts', width: 104, align: 'right', render: (_, g) => `${g.manualHandledCount} / ${g.discardedCount}` },
-    { title: '失败事件', dataIndex: 'eventCount', width: 88, align: 'right', sorter: true },
-    { title: '数据实例', dataIndex: 'recordCount', width: 88, align: 'right', sorter: true },
-    { title: '重投', dataIndex: 'retryCount', width: 72, align: 'right', sorter: true },
+    {
+      title: '失败事件', key: 'eventCount', dataIndex: 'eventCount', width: 88, align: 'right', sorter: true,
+      filter: { field: 'event_count', type: 'number' },
+    },
+    {
+      title: '数据实例', key: 'recordCount', dataIndex: 'recordCount', width: 88, align: 'right', sorter: true,
+      filter: { field: 'record_count', type: 'number' },
+    },
+    {
+      title: '重投', key: 'retryCount', dataIndex: 'retryCount', width: 72, align: 'right', sorter: true,
+      filter: { field: 'retry_count', type: 'number' },
+    },
     {
       title: '最近发生',
+      key: 'lastSeenMs',
       dataIndex: 'lastSeenMs',
       width: 150,
       sorter: true,
+      filter: { field: 'last_seen_ms', type: 'datetime', precision: 'datetime', required: true },
       render: (value: string | number) => formatMs(value),
     },
     {
       title: '恢复判定',
       key: 'recovery',
       width: 132,
+      filter: { field: 'recovery_state', type: 'text', required: true },
       render: (_, group) => (
         <Tooltip title="dbz 没有下游成功回执；需等待再次处理或到目标系统核实，不能凭写回成功判定恢复。">
           <Tag>{group.recoveryState === 'unverifiable' ? '无法自动关联恢复' : orDash(group.recoveryState)}</Tag>
@@ -286,7 +196,53 @@ export default function QueuePanel({
       fixed: 'right',
       render: (_, group) => <Button type="link" size="small" onClick={() => onOpenGroup(group)}>查看组</Button>,
     },
-  ], [onOpenGroup]);
+  ], [onOpenGroup, connectorOptions]);
+
+  /**
+   * 组级条件 + 列筛选一起下发。
+   *
+   * 用普通函数而不是 `useCallback`：它要读下方 `columns`，依赖数组在渲染期求值会
+   * 踩到列声明的 TDZ。
+   */
+  const sendFilters = (
+    nextColumnFilters: ColumnFilterValues,
+    groupLevel: GroupFilterDraft,
+  ) => {
+    groups.search({
+      _keyword: groupLevel.keyword?.trim() || undefined,
+      status: groupLevel.status,
+      evidenceComplete: groupLevel.evidenceComplete,
+      ...specColumnFilterParams(columns, nextColumnFilters),
+    });
+    onUrlChange({ gInit: '1', gPage: undefined });
+  };
+
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    sendFilters(next, draft);
+  };
+
+  const patch = (partial: Partial<GroupFilterDraft>) => {
+    const next = { ...draft, ...partial };
+    setDraft(next);
+    sendFilters(columnFilters, next);
+  };
+
+  const reset = () => {
+    setDraft({});
+    setColumnFilters({});
+    setSort(null);
+    groups.search({});
+    onUrlChange({ gInit: '1', gPage: undefined });
+  };
+
+  const handleSort = (next: SpecSort | null) => {
+    setSort(next);
+    groups.search({
+      ...groups.filters,
+      _orderBy: next ? `${next.field}:${next.dir}` : 'lastSeenMs:desc,id:desc',
+    });
+  };
 
   const ov = overview.data;
   const metric = (label: string, value: number | undefined, hint: string, onClick?: () => void, active?: boolean) => (
@@ -324,17 +280,16 @@ export default function QueuePanel({
         <span>{ov ? `概览生成于 ${formatMs(ov.generatedAtMs)}` : '概览加载中…'}</span>
       </div>
 
+      {/* 组级条件只留三项：关键字、组内状态、证据完整度。连接器 / 错误码 / 计数 / 时间 /
+          恢复判定都在组实体列上，条件从表头漏斗下发（`search/group/page` 口径）。 */}
       <div className="dbz-toolbar dbz-group-filter-bar">
-        <Select
+        <Input.Search
           allowClear
-          showSearch
-          optionFilterProp="label"
-          placeholder="下游连接器"
-          style={{ width: 170 }}
-          options={connectorOptions}
-          loading={connectorsLoading}
-          value={draft.connectorId}
-          onChange={(value: Id | undefined) => patch({ connectorId: value })}
+          placeholder="连接器 / topic / 错误 / 记录键"
+          style={{ width: 260 }}
+          value={draft.keyword ?? ''}
+          onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
+          onSearch={() => patch({ keyword: draft.keyword })}
         />
         <Select
           allowClear
@@ -345,30 +300,15 @@ export default function QueuePanel({
           value={draft.status}
           onChange={(value: DeadLetterStatus | undefined) => patch({ status: value })}
         />
-        <Input.Search
-          allowClear
-          placeholder="连接器 / topic / 错误 / 记录键"
-          style={{ width: 230 }}
-          value={draft.keyword ?? ''}
-          onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
-          onClear={() => patch({ keyword: '' })}
-          onSearch={() => apply(draft)}
-        />
         <Select
           allowClear
-          aria-label="错误族"
-          placeholder="错误族"
-          style={{ width: 145 }}
-          options={ERROR_FAMILY_OPTIONS}
-          value={draft.errorFamily}
-          onChange={(value: string | undefined) => patch({ errorFamily: value })}
+          aria-label="证据完整度"
+          placeholder="证据"
+          style={{ width: 130 }}
+          value={draft.evidenceComplete}
+          options={[{ value: false, label: '证据不完整' }, { value: true, label: '证据完整' }]}
+          onChange={(value: boolean | undefined) => patch({ evidenceComplete: value })}
         />
-        <Button
-          type={advancedCount > 0 ? 'primary' : 'default'}
-          icon={<FilterOutlined />}
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((open) => !open)}
-        >更多筛选{advancedCount > 0 ? ` (${advancedCount})` : ''}</Button>
         <ResetFiltersButton onReset={reset} />
         <span className="dbz-toolbar-spacer" />
         <Button icon={<ReloadOutlined />} loading={syncing} onClick={onSync}>同步 DLQ</Button>
@@ -381,37 +321,6 @@ export default function QueuePanel({
           message="连接器名称下拉加载失败"
           description="不影响按已有 connectorId 查询；可稍后刷新页面重试。"
         />
-      )}
-
-      {advancedOpen && (
-        <div className="dbz-advanced-filters dbz-group-advanced">
-          <label><span>源 topic</span><Input value={draft.topic ?? ''} onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, topic: e.target.value })} onBlur={() => patch({ topic: draft.topic })} onPressEnter={() => patch({ topic: draft.topic })} /></label>
-          <label><span>错误码</span><Input value={draft.errorCode ?? ''} onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, errorCode: e.target.value })} onBlur={() => patch({ errorCode: draft.errorCode })} onPressEnter={() => patch({ errorCode: draft.errorCode })} /></label>
-          <label><span>记录键</span><Input value={draft.recordKey ?? ''} onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, recordKey: e.target.value })} onBlur={() => patch({ recordKey: draft.recordKey })} onPressEnter={() => patch({ recordKey: draft.recordKey })} /></label>
-          <label><span>源分区</span><InputNumber value={draft.partition} onChange={(value) => patch({ partition: value ?? undefined })} /></label>
-          <label><span>源 Offset</span><InputNumber value={draft.offset} onChange={(value) => patch({ offset: value ?? undefined })} /></label>
-          <label><span>DLQ topic</span><Input value={draft.dlqTopic ?? ''} onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, dlqTopic: e.target.value })} onBlur={() => patch({ dlqTopic: draft.dlqTopic })} onPressEnter={() => patch({ dlqTopic: draft.dlqTopic })} /></label>
-          <label><span>DLQ 分区</span><InputNumber value={draft.dlqPartition} onChange={(value) => patch({ dlqPartition: value ?? undefined })} /></label>
-          <label><span>DLQ Offset</span><InputNumber value={draft.dlqOffset} onChange={(value) => patch({ dlqOffset: value ?? undefined })} /></label>
-          <label><span>证据状态</span>
-            <Select
-              allowClear
-              placeholder="全部"
-              style={{ width: 130 }}
-              value={draft.evidenceComplete}
-              options={[{ value: false, label: '证据不完整' }, { value: true, label: '证据完整' }]}
-              onChange={(value: boolean | undefined) => patch({ evidenceComplete: value })}
-            />
-          </label>
-          <label className="dbz-group-range"><span>最近失败时间</span>
-            <DatePicker.RangePicker
-              showTime
-              value={draft.range ?? null}
-              onChange={(value) => patch({ range: value })}
-            />
-          </label>
-          <Typography.Text type="secondary">时间筛选作用于最近失败时间；不选时由后端限定默认窗口。</Typography.Text>
-        </div>
       )}
 
       <Alert
@@ -429,6 +338,8 @@ export default function QueuePanel({
         onReload={groups.reload}
         sort={sort}
         onSortChange={handleSort}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={applyColumnFilters}
         minWidth={1320}
         rowKey="id"
         loading={groups.loading}

@@ -11,6 +11,7 @@ use robotech::macros::router;
 #[router(routes [
     ("/dbz/dead-letter/sync", post(sync)),
     ("/dbz/dead-letter/page", get(page)),
+    ("/dbz/dead-letter/search/page", get(search_page)),
     ("/dbz/dead-letter/pending-count", get(pending_count)),
     ("/dbz/dead-letter/retry", post(retry)),
     ("/dbz/dead-letter/edit-payload", post(edit_payload)),
@@ -18,5 +19,6 @@ use robotech::macros::router;
     ("/dbz/dead-letter/mark-handled", post(mark_handled)),
     ("/dbz/dead-letter/unmark-handled", post(unmark_handled)),
     ("/dbz/dead-letter/purge", delete(purge)),
+    ("/dbz/dead-letter/search/purge", delete(search_purge)),
 ])]
 struct DbzDeadLetterRouter;

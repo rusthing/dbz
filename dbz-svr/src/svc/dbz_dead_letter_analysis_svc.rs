@@ -844,12 +844,20 @@ impl DbzDeadLetterAnalysisSvc {
     pub async fn group_page(
         dto: DbzDeadLetterGroupQueryDto,
     ) -> Result<Ro<PageRx<DbzDeadLetterGroupVo>>, SvcError> {
+        Self::group_page_with_extra(dto, Condition::all()).await
+    }
+
+    /// 同 `group_page`，额外叠加一组由 `search/page` 口径翻译出的列筛选条件。
+    pub async fn group_page_with_extra(
+        dto: DbzDeadLetterGroupQueryDto,
+        extra: Condition,
+    ) -> Result<Ro<PageRx<DbzDeadLetterGroupVo>>, SvcError> {
         let db = get_db_conn().map_err(|e| anyhow!("获取数据库连接失败: {e}"))?;
         let (start_ms, end_ms) = normalize_window(dto.start_ms, dto.end_ms)?;
         let page_num = page_num(dto._page);
         let page_size = page_size(dto._size);
         let order_by = group_order(dto._order_by.as_deref())?;
-        let condition = group_condition(&dto, start_ms, end_ms)?;
+        let condition = group_condition(&dto, start_ms, end_ms)?.add(extra);
         let (page_num, total, models) = DbzDeadLetterGroupDao::page_by_condition::<_, GroupModel>(
             condition,
             &Some(order_by),
@@ -881,6 +889,15 @@ impl DbzDeadLetterAnalysisSvc {
         group_id: U64,
         dto: DbzDeadLetterGroupQueryDto,
     ) -> Result<Ro<PageRx<DbzDeadLetterRecordSummaryVo>>, SvcError> {
+        Self::record_page_with_extra(group_id, dto, Condition::all()).await
+    }
+
+    /// 同 `record_page`，额外叠加一组由 `search/page` 口径翻译出的列筛选条件。
+    pub async fn record_page_with_extra(
+        group_id: U64,
+        dto: DbzDeadLetterGroupQueryDto,
+        extra: Condition,
+    ) -> Result<Ro<PageRx<DbzDeadLetterRecordSummaryVo>>, SvcError> {
         let db = get_db_conn().map_err(|e| anyhow!("获取数据库连接失败: {e}"))?;
         // 路径已经限定 group_id：两端都未显式传时间时返回该组完整历史，
         // 不能用全局默认 30 天把旧组记录隐藏。任传一边仍执行显式窗口校验。
@@ -890,6 +907,7 @@ impl DbzDeadLetterAnalysisSvc {
         let order_by = record_order(dto._order_by.as_deref())?;
         let mut condition = record_condition(&dto, window);
         condition = condition.add(DeadLetterColumn::GroupId.eq(i64::from(group_id)));
+        condition = condition.add(extra);
         let (page_num, total, models) =
             crate::dao::DbzDeadLetterDao::page_by_condition::<_, DeadLetterModel>(
                 condition,

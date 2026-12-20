@@ -5,27 +5,23 @@
  * 所有筛选、选中的组/记录和页签同步 URL；完整报文与异常只在单记录详情请求。
  */
 import {
-  Alert, App as AntdApp, Button, Card, Checkbox, DatePicker, Input, Popover, Select,
+  Alert, App as AntdApp, Button, Card, Checkbox, Input, Popover,
   Space, Tabs, Tag, Tooltip, Typography,
 } from '@/components/legacy-ui';
 import { Modal } from '../../lib/federated-overlay';
 import { useConfirm } from '@/components/ui/overlay';
-import type { ColumnsType } from '@/components/table-types';
 import {
-  CheckOutlined, DeleteOutlined, ExportOutlined, FilterOutlined,
+  CheckOutlined, DeleteOutlined, ExportOutlined,
   InfoCircleOutlined, RedoOutlined, ReloadOutlined, UndoOutlined, WarningOutlined,
 } from '@/components/icons';
-import dayjs, { type Dayjs } from "@/lib/dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { deadLetterApi } from '../../api/dead-letter';
 import { sinkConnectorApi } from '../../api/sink-connector';
-import type { QueryParams } from '../../api/client';
 import { toApiError } from '../../hooks/usePagedQuery';
 import type {
-  DbzDeadLetterGroupVo, DbzDeadLetterVo, DeadLetterFailureCategory,
-  DeadLetterFailureSubtype, DeadLetterStatus, Id,
+  DbzDeadLetterGroupVo, DbzDeadLetterVo, DeadLetterStatus, Id,
 } from '../../api/types';
 import StatusTag from '../../components/StatusTag';
 import {
@@ -34,7 +30,12 @@ import {
 import { useAsync } from '../../hooks/useAsync';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import {
+  SpecTable, specColumnFilterParams, specFilterableColumns, type SpecColumn, type SpecSort,
+} from '../../components/SpecTable';
+import {
+  describeColumnFilter, type ColumnFilterValues,
+} from '../../components/crud/column-filter';
 import { AuditPasswordField, verifyAuditPassword } from '../../components/ui/audit-password';
 import { useAuth } from '../../auth/AuthContext';
 import QueuePanel from './QueuePanel';
@@ -46,67 +47,43 @@ import { ResetFiltersButton } from '@/components/ui/primitives';
 
 const STATUS_PENDING: DeadLetterStatus = 0;
 const STATUS_MANUAL: DeadLetterStatus = 3;
-const CONNECTOR_TYPE_SINK = 2;
 
+/**
+ * 筛选行只留「跨列关键字」。
+ *
+ * 连接器 / 状态 / 失败分类 / 失败子类 / topic / 失败时间都有自己的列，条件一律从
+ * 表头漏斗下发（`specColumnFilterParams`），不再在筛选行重复一份 —— 同一字段两处
+ * 声明会让「清理范围」按错误的条件执行。
+ */
 interface FilterDraft {
-  connectorId?: Id;
-  status?: DeadLetterStatus;
-  topic?: string;
-  failureCategory?: DeadLetterFailureCategory;
-  failureSubtype?: DeadLetterFailureSubtype;
-  reason?: string;
-  /** 起止都可空：用户可能只选一端，RangePicker 的原生语义就是半开。 */
-  range?: [Dayjs | null, Dayjs | null] | null;
+  /** 跨列关键字：后端对 topic、连接器名、记录主键、失败原因/详情做 OR 模糊 */
+  keyword?: string;
 }
 
 interface ConnectorOption { value: Id; label: string; connectorId: Id }
 
-function statusValue(raw: string | null): DeadLetterStatus | undefined {
-  const value = raw === null ? NaN : Number(raw);
-  return value === 0 || value === 1 || value === 2 || value === 3 ? value : undefined;
+/**
+ * 列筛选的枚举选项值必须是字符串（参数按 `字段-0=值` 拼），整型枚举在这里转一次；
+ * 后端按列类型把字符串解析回整数。
+ */
+function stringOptions(options: { value: string | number; label: string }[]) {
+  return options.map((item) => ({ value: String(item.value), label: item.label }));
 }
 
-function initialDraft(params: URLSearchParams): FilterDraft {
-  const category = params.get('failureCategory');
-  const subtype = params.get('failureSubtype');
-  const start = Number(params.get('startMs'));
-  const end = Number(params.get('endMs'));
-  return {
-    connectorId: params.get('connectorId') ?? params.get('gConnectorId') ?? undefined,
-    status: statusValue(params.get('status')),
-    topic: params.get('topic') ?? undefined,
-    reason: params.get('reason') ?? undefined,
-    failureCategory: category === '1' || category === '2' || category === '3' ? Number(category) as DeadLetterFailureCategory : undefined,
-    failureSubtype: subtype === '0' || subtype === '1' ? Number(subtype) as DeadLetterFailureSubtype : undefined,
-    range: Number.isFinite(start) && Number.isFinite(end) && start > 0 && end > 0
-      ? [dayjs(start), dayjs(end)]
-      : null,
-  };
-}
-
-function purgeScopeText(draft: FilterDraft): string {
-  const statusLabel = draft.status === undefined ? '全部状态' : deadLetterStatusDic.find((e) => e.value === draft.status)?.label ?? String(draft.status);
-  const parts = [draft.connectorId ? '当前选中的连接器' : '全部连接器', statusLabel];
-  if (draft.topic?.trim()) parts.push(`topic=${draft.topic.trim()}`);
-  if (draft.failureCategory !== undefined) parts.push(`分类=${deadLetterFailureCategoryDic.find((e) => e.value === draft.failureCategory)?.label ?? draft.failureCategory}`);
-  if (draft.failureSubtype !== undefined) parts.push(`子类=${deadLetterFailureSubtypeDic.find((e) => e.value === draft.failureSubtype)?.label ?? draft.failureSubtype}`);
-  if (draft.reason?.trim()) parts.push(`原因含「${draft.reason.trim()}」`);
-  if (draft.range?.[0] && draft.range?.[1]) parts.push(`失败时间 ${draft.range[0].format('YYYY-MM-DD HH:mm')} ~ ${draft.range[1].format('YYYY-MM-DD HH:mm')}`);
-  return parts.join('、');
-}
-
-function filterParams(draft: FilterDraft): QueryParams {
-  return {
-    connectorType: CONNECTOR_TYPE_SINK,
-    connectorId: draft.connectorId,
-    status: draft.status,
-    topic: draft.topic?.trim() || undefined,
-    failureCategory: draft.failureCategory,
-    failureSubtype: draft.failureSubtype,
-    reason: draft.reason?.trim() || undefined,
-    startMs: draft.range?.[0]?.valueOf(),
-    endMs: draft.range?.[1]?.valueOf(),
-  };
+/** 把当前条件翻成给人看的清理范围；连接器类型固定为下游，单独说明。 */
+function describeScope<T>(
+  columns: SpecColumn<T>[],
+  values: ColumnFilterValues,
+  keyword?: string,
+): string {
+  const parts = specFilterableColumns(columns)
+    .map(({ column }) => {
+      const text = describeColumnFilter(column, values[String(column.key)]);
+      return text ? `${column.label ?? column.key}${text}` : null;
+    })
+    .filter((text): text is string => Boolean(text));
+  if (keyword?.trim()) parts.push(`关键字含「${keyword.trim()}」`);
+  return parts.length ? `下游连接器死信 · ${parts.join('、')}` : '下游连接器死信（全部）';
 }
 
 function csvCell(value: unknown): string {
@@ -130,9 +107,9 @@ export default function DeadLetterPage() {
   const initialUrl = useRef(searchParams);
 
   const [view, setView] = useState<'issues' | 'all'>(searchParams.get('view') === 'all' ? 'all' : 'issues');
-  const [draft, setDraft] = useState<FilterDraft>(() => initialDraft(searchParams));
-  const [applied, setApplied] = useState<FilterDraft>(() => initialDraft(searchParams));
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [draft, setDraft] = useState<FilterDraft>({});
+  /** 表头列筛选：与跨列关键字并存，参数一起随分页请求下发（`search/page` 口径） */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [sort, setSort] = useState<SpecSort | null>(null);
   const [selectedIds, setSelectedIds] = useState<Id[]>([]);
   const [acting, setActing] = useState(false);
@@ -166,7 +143,7 @@ export default function DeadLetterPage() {
   }, [], [], 'dbz-dead-letter-connectors');
 
   const records = usePagedQuery<DbzDeadLetterVo>(
-    (params) => deadLetterApi.page(params), filterParams(applied), 10, 'dbz-dead-letter-page',
+    (params) => deadLetterApi.search(params), {}, 10, 'dbz-dead-letter-page',
     Math.max(1, Number(initialUrl.current.get('page')) || 1),
   );
   const runtime = useAsync(
@@ -284,34 +261,6 @@ export default function DeadLetterPage() {
     updateUrl({ record: undefined });
   };
 
-  const applyFilters = useCallback((next: FilterDraft) => {
-    setSelectedIds([]);
-    setApplied(next);
-    records.search(filterParams(next));
-    updateUrl({
-      connectorId: next.connectorId,
-      status: next.status,
-      topic: next.topic?.trim() || undefined,
-      reason: next.reason?.trim() || undefined,
-      failureCategory: next.failureCategory,
-      failureSubtype: next.failureSubtype,
-      startMs: next.range?.[0]?.valueOf(),
-      endMs: next.range?.[1]?.valueOf(),
-    });
-  }, [records.search, updateUrl]);
-
-  const changeFilter = (patch: Partial<FilterDraft>) => {
-    const next = { ...draft, ...patch };
-    setDraft(next);
-    applyFilters(next);
-  };
-
-  const resetFilters = () => {
-    const next: FilterDraft = {};
-    setDraft(next);
-    applyFilters(next);
-  };
-
   const syncDlq = async () => {
     setSyncing(true);
     try {
@@ -374,7 +323,7 @@ export default function DeadLetterPage() {
         <div className="dbz-confirm-scope">
           <Alert type="warning" showIcon message="重投成功只是写回源 topic，等待再次处理，不等于下游恢复" />
           <p>操作范围：{actionScope(targets.length)}。{payload ? '本次使用编辑后的单条报文；' : '本次使用原始报文；'}若源 topic 被多个下游订阅，它们都会再收到一次。</p>
-          <p>当前全部记录筛选：{purgeScopeText(applied)}。仅操作所选记录，不会重投筛选范围内未选择的记录。</p>
+          <p>当前全部记录筛选：{describeScope(columnsRef.current, columnFilters, draft.keyword)}。仅操作所选记录，不会重投筛选范围内未选择的记录。</p>
         </div>
       ),
     });
@@ -416,7 +365,7 @@ export default function DeadLetterPage() {
         <div className="dbz-confirm-scope">
           <Alert type="warning" showIcon message="废弃只改页面状态并保留记录，不删除 DLQ 报文" />
           <p>操作范围：{actionScope(targets.length)}。之后可在「已废弃」筛选中追溯；已重投记录不会被再次废弃。</p>
-          <p>当前全部记录筛选：{purgeScopeText(applied)}。</p>
+          <p>当前全部记录筛选：{describeScope(columnsRef.current, columnFilters, draft.keyword)}。</p>
         </div>
       ),
     });
@@ -480,10 +429,13 @@ export default function DeadLetterPage() {
     try {
       const verified = await verifyAuditPassword(purgePassword);
       if (verified?.pswdKind === 'login') message.info('当前账号未设置审核口令，已按登录口令校验通过');
-      await deadLetterApi.purge({
-        ...filterParams(applied),
-        remark: '页面「清理死信」按当前筛选清理', clearTopic: purgeClearTopic,
-      });
+      await deadLetterApi.searchPurge(
+        { remark: '页面「清理死信」按当前筛选清理', clearTopic: purgeClearTopic },
+        {
+          _keyword: draft.keyword?.trim() || undefined,
+          ...specColumnFilterParams(columnsRef.current, columnFilters),
+        },
+      );
       message.success(purgeClearTopic ? '已清理死信索引，并清空 DLQ topic 的历史报文' : '已清理死信索引（DLQ topic 未改动）');
       setPurgeOpen(false);
       setPurgePassword('');
@@ -499,7 +451,12 @@ export default function DeadLetterPage() {
       const list: DbzDeadLetterVo[] = [];
       let page = 1;
       for (;;) {
-        const result = await deadLetterApi.page({ ...filterParams(applied), _page: page, _size: 200 });
+        const result = await deadLetterApi.search({
+          _keyword: draft.keyword?.trim() || undefined,
+          ...specColumnFilterParams(columnsRef.current, columnFilters),
+          _page: page,
+          _size: 200,
+        });
         list.push(...result.list);
         if (result.list.length === 0 || list.length >= result.total) break;
         page += 1;
@@ -532,8 +489,6 @@ export default function DeadLetterPage() {
   const retryTargets = selected.filter(canRetry);
   const pendingTargets = selected.filter((item) => item.status === STATUS_PENDING);
   const manualTargets = selected.filter(isManualHandled);
-  const advancedCount = [draft.failureCategory !== undefined, draft.failureSubtype !== undefined, Boolean(draft.topic?.trim()), Boolean(draft.range?.[0] && draft.range?.[1])].filter(Boolean).length;
-
   const handleSort = (next: SpecSort | null) => {
     setSort(next);
     records.search({ ...records.filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
@@ -544,13 +499,21 @@ export default function DeadLetterPage() {
   };
 
   /**
-   * 本页不挂表头列筛选：筛选行同时承担三件事 —— 驱动分页查询、同步到 URL 便于分享、
-   * 作为「清理 / 批量重投」的操作范围文案（purgeScopeText）。同一条件再在表头放一份，
-   * 会出现两处同名字段且清理范围可能按错误的条件执行，风险大于便利。
+   * 列声明即筛选声明：能落到数据库列的条件一律做成表头漏斗，筛选行只留跨列关键字。
+   *
+   * 字段名写实体列（snake_case）；整型枚举（状态 / 分类 / 子类 / 连接器）走
+   * `type: 'number'` + `options`，多选下发 `字段-op=il`，框架翻成 `col IN (...)`，
+   * 值按列类型转换，不会拼出整型 LIKE。
    */
-  const columns: ColumnsType<DbzDeadLetterVo> = [
+  const columns: SpecColumn<DbzDeadLetterVo>[] = [
     {
       title: '连接器', key: 'connector', width: 147, fixed: 'left', ellipsis: true,
+      filter: {
+        field: 'connector_id',
+        type: 'number',
+        required: true,
+        options: stringOptions(connectorOptions),
+      },
       render: (_, record) => (
         <div className="dbz-connector-cell">
           <span className="dbz-ellipsis" title={nameOf(record.connectorId)}>{nameOf(record.connectorId)}</span>
@@ -558,9 +521,19 @@ export default function DeadLetterPage() {
         </div>
       ),
     },
-    { title: '状态', dataIndex: 'status', width: 92, render: (value: DeadLetterStatus) => <StatusTag dic={deadLetterStatusDic} value={value} /> },
+    {
+      title: '状态', key: 'status', dataIndex: 'status', width: 92,
+      filter: { field: 'status', type: 'number', required: true, options: stringOptions(dicOptions(deadLetterStatusDic)) },
+      render: (value: DeadLetterStatus) => <StatusTag dic={deadLetterStatusDic} value={value} />,
+    },
     {
       title: '错误码 / 分类', key: 'errorCode', width: 132,
+      filter: {
+        field: 'failure_category',
+        type: 'number',
+        required: true,
+        options: stringOptions(dicOptions(deadLetterFailureCategoryDic)),
+      },
       render: (_, record) => (
         <Space size={4} wrap>
           {record.errorCode && <Tag color="warning">{record.errorCode}</Tag>}
@@ -570,7 +543,9 @@ export default function DeadLetterPage() {
       ),
     },
     {
-      title: '失败原因', dataIndex: 'reason', width: 150, ellipsis: true,
+      title: '失败原因', key: 'reason', dataIndex: 'reason', width: 150, ellipsis: true,
+      // 后端生成的原因允许为空（只有 raw 报文时），空值条件有意义
+      filter: { field: 'reason', type: 'text', required: false },
       render: (reason: string, record) => (
         <div className="dbz-reason-cell">
           {record.failureDetail && (
@@ -595,9 +570,15 @@ export default function DeadLetterPage() {
         </Tooltip>
       ),
     },
-    { title: '记录时间', dataIndex: 'lastSeenMs', width: 150, className: 'dbz-num', render: (ms: string) => formatMs(ms) },
+    {
+      title: '记录时间', key: 'lastSeenMs', dataIndex: 'lastSeenMs', width: 150, className: 'dbz-num',
+      filter: { field: 'last_seen_ms', type: 'datetime', precision: 'datetime', required: true },
+      render: (ms: string) => formatMs(ms),
+    },
     {
       title: '最近重投', key: 'lastRetry', width: 190,
+      // 开关语义只有两态，按布尔列筛（必填，不给空值条件）
+      filter: { field: 'last_retry_success', type: 'boolean' },
       render: (_, record) => record.lastRetryMs ? (
         <Tooltip title={record.lastRetryMessage ?? ''}>
           <Tag color={record.lastRetrySuccess ? 'success' : 'error'} bordered={false}>
@@ -626,6 +607,38 @@ export default function DeadLetterPage() {
     },
   ];
 
+  // 「清理 / 导出」的范围文案与请求参数都要读列声明；用 ref 避开列声明的 TDZ。
+  const columnsRef = useRef<SpecColumn<DbzDeadLetterVo>[]>([]);
+  columnsRef.current = columns;
+
+  /**
+   * 关键字 + 列筛选一起下发。
+   *
+   * 用普通函数而不是 `useCallback`：它要读 `columns`，依赖数组在渲染期求值会踩到
+   * 列声明的 TDZ（与 sink-connector 页同一写法）。
+   */
+  const sendFilters = (next: ColumnFilterValues, keyword?: string) => {
+    setSelectedIds([]);
+    records.search({
+      _keyword: keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, next),
+    });
+    updateUrl({ keyword: keyword?.trim() || undefined, page: undefined });
+  };
+
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    sendFilters(next, draft.keyword);
+  };
+
+  const applyKeyword = () => sendFilters(columnFilters, draft.keyword);
+
+  const resetFilters = () => {
+    setColumnFilters({});
+    setDraft({});
+    sendFilters({}, undefined);
+  };
+
   const readOnly = !hasPerm('POST:/dbz/dead-letter/retry') && !hasPerm('POST:/dbz/dead-letter/discard');
 
   return (
@@ -647,7 +660,6 @@ export default function DeadLetterPage() {
               <QueuePanel
                 initialParams={searchParams}
                 connectorOptions={connectorOptions}
-                connectorsLoading={connectors.loading}
                 connectorsError={connectors.error}
                 dataVersion={dataVersion}
                 onOpenGroup={openGroup}
@@ -660,22 +672,20 @@ export default function DeadLetterPage() {
           {
             key: 'all', label: '全部死信记录', children: (
               <div className="dbz-all-records">
+                {/* 筛选行只留跨列关键字：连接器 / 状态 / 分类 / 子类 / 恢复状态 / 记录键 / 分区 / offset
+                    都有对应的列，条件从表头漏斗下发（`search/page` 口径）。 */}
                 <div className="dbz-toolbar dbz-dead-filter-bar">
-                  <Select allowClear showSearch optionFilterProp="label" placeholder="连接器" style={{ width: 180 }} options={connectorOptions} loading={connectors.loading} value={draft.connectorId} onChange={(value: Id | undefined) => changeFilter({ connectorId: value })} />
-                  <Select allowClear aria-label="死信状态" placeholder="状态" style={{ width: 120 }} options={dicOptions(deadLetterStatusDic)} value={draft.status} onChange={(value: DeadLetterStatus | undefined) => changeFilter({ status: value })} />
-                  <Input.Search allowClear placeholder="失败原因关键字" style={{ width: 200 }} value={draft.reason ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, reason: event.target.value }))} onClear={() => changeFilter({ reason: '' })} onSearch={() => applyFilters(draft)} />
-                  <Button type={advancedCount > 0 ? 'primary' : 'default'} icon={<FilterOutlined />} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((open) => !open)}>更多筛选{advancedCount > 0 ? ` (${advancedCount})` : ''}</Button>
+                  <Input.Search
+                    allowClear
+                    placeholder="关键字：topic / 连接器 / 记录键 / 失败原因"
+                    style={{ width: 320 }}
+                    value={draft.keyword ?? ''}
+                    onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
+                    onSearch={applyKeyword}
+                    data-testid="dead-letter-keyword"
+                  />
                   <ResetFiltersButton onReset={resetFilters} />
                 </div>
-
-                {advancedOpen && (
-                  <div className="dbz-advanced-filters">
-                    <div className="dbz-advanced-filter-row"><span>失败分类</span><Select allowClear aria-label="失败分类" style={{ width: 170 }} options={dicOptions(deadLetterFailureCategoryDic)} value={draft.failureCategory} onChange={(value) => changeFilter({ failureCategory: value })} /></div>
-                    <div className="dbz-advanced-filter-row"><span>失败子类</span><Select allowClear aria-label="失败子类" style={{ width: 170 }} options={dicOptions(deadLetterFailureSubtypeDic)} value={draft.failureSubtype} onChange={(value) => changeFilter({ failureSubtype: value })} /></div>
-                    <div className="dbz-advanced-filter-row"><span>topic</span><Input.Search allowClear placeholder="topic 精确匹配" style={{ width: 180 }} value={draft.topic ?? ''} onChange={(event) => setDraft((prev) => ({ ...prev, topic: event.target.value }))} onClear={() => changeFilter({ topic: '' })} onSearch={() => applyFilters(draft)} /></div>
-                    <div className="dbz-advanced-filter-row"><span>失败时间</span><DatePicker.RangePicker showTime style={{ width: 330 }} value={draft.range ?? null} onChange={(value) => changeFilter({ range: value })} /></div>
-                  </div>
-                )}
 
                 <div className="dbz-toolbar dbz-dead-action-bar">
                   <Button icon={<CheckOutlined />} disabled={pendingTargets.length === 0 || !hasPerm('POST:/dbz/dead-letter/mark-handled')} loading={acting} onClick={() => openMarkHandled(pendingTargets)}>标记已处理</Button>
@@ -696,6 +706,8 @@ export default function DeadLetterPage() {
                   onReload={records.reload}
                   sort={sort}
                   onSortChange={handleSort}
+                  columnFilters={columnFilters}
+                  onColumnFiltersChange={applyColumnFilters}
                   minWidth={1220}
                   rowKey="id"
                   loading={records.loading}
@@ -774,7 +786,7 @@ export default function DeadLetterPage() {
 
       <Modal title="清理死信" open={purgeOpen} okText="校验口令并清理" okButtonProps={{ danger: true, loading: purging, disabled: !purgePassword }} onOk={() => void purgeRecords()} onCancel={() => { if (!purging) setPurgeOpen(false); }}>
         <Alert type="error" showIcon icon={<WarningOutlined />} message="物理删除，不可恢复" description="「废弃」只改状态、保留记录；清理会从列表里彻底删除。" />
-        <div style={{ marginTop: 12 }}>清理范围：{purgeScopeText(applied)}。条件取自「全部死信记录」的当前筛选，要缩小范围请先切到该页修改筛选。</div>
+        <div style={{ marginTop: 12 }}>清理范围：{describeScope(columnsRef.current, columnFilters, draft.keyword)}。条件取自「全部死信记录」的当前筛选，要缩小范围请先切到该页修改筛选。</div>
         <Checkbox style={{ marginTop: 12 }} checked={purgeClearTopic} onChange={(event) => setPurgeClearTopic(event.target.checked)}>同时清空 DLQ topic 的历史报文（Kafka DeleteRecords，topic 与分区保留）</Checkbox>
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>不勾选时只删 dbz 索引；勾选后报文被物理删除，无法再重投。Kafka 只能按分区前缀截断，这一步整个 topic 生效、不受筛选条件限制。</Typography.Paragraph>
         <div style={{ marginTop: 12 }}>

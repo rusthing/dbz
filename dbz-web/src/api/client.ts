@@ -63,9 +63,17 @@ export async function apiDelete<T>(path: string, params?: QueryParams, headers?:
   return call<T>('DELETE', path, { params, headers });
 }
 
-/** DELETE 携带 JSON body（节点删除、死信 purge）。 */
-export async function apiDeleteWithBody<T>(path: string, body?: unknown): Promise<T> {
-  return call<T>('DELETE', path, { body });
+/**
+ * DELETE 携带 JSON body（节点删除、死信 purge）。
+ *
+ * `params` 走 query：列筛选口径的写操作把 `字段-op` 放在这里，body 只放业务字段。
+ */
+export async function apiDeleteWithBody<T>(
+  path: string,
+  body?: unknown,
+  params?: QueryParams,
+): Promise<T> {
+  return call<T>('DELETE', path, { params, body });
 }
 
 /** 需要完整 Ro.msg 的特殊调用可显式使用；普通业务仍用上面的 extra 方法。 */

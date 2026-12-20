@@ -1,7 +1,6 @@
 /** 问题组详情：影响计数、处置建议、组内记录与不可变重投历史。 */
 import { Alert, Button, Input, Select, Space, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { Drawer } from '../../lib/federated-overlay';
-import type { ColumnsType } from '@/components/table-types';
 import { CheckOutlined, RedoOutlined, UndoOutlined } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
@@ -17,7 +16,10 @@ import { deadLetterStatusDic, dicOptions } from '../../dic';
 import { formatMs, orDash, shortId } from '../../utils/format';
 import StatusTag from '../../components/StatusTag';
 import { useAuth } from '../../auth/AuthContext';
-import { SpecTable } from '../../components/SpecTable';
+import {
+  SpecTable, specColumnFilterParams, type SpecColumn,
+} from '../../components/SpecTable';
+import type { ColumnFilterValues } from '../../components/crud/column-filter';
 import { AttemptTimeline, ErrorBlock, EvidenceWarnings, errorFamilyLabel } from './evidence';
 
 export type DeadLetterActionTarget = Pick<DbzDeadLetterRecordSummaryVo, 'id' | 'status'> & {
@@ -78,14 +80,15 @@ export default function GroupDrawer({
   const canDiscard = hasPerm('POST:/dbz/dead-letter/discard');
   const canHandle = hasPerm('POST:/dbz/dead-letter/mark-handled');
   const canUndo = hasPerm('POST:/dbz/dead-letter/unmark-handled');
-  const [status, setStatus] = useState<DeadLetterStatus | undefined>(undefined);
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [keywordDraft, setKeywordDraft] = useState('');
   const [keyword, setKeyword] = useState('');
+  /** 证据完整度是派生的（由截断标记推断），记录上没有这一列，留在筛选行 */
   const [evidenceOnly, setEvidenceOnly] = useState<boolean | undefined>(undefined);
   const [selectedIds, setSelectedIds] = useState<Id[]>([]);
 
   const recordsQuery = usePagedQuery<DbzDeadLetterRecordSummaryVo>(
-    (params) => deadLetterApi.groupRecords(groupId, params),
+    (params) => deadLetterApi.groupRecordsSearch(groupId, params),
     {},
     8,
     `dbz-dead-letter-group-records:${groupId}`,
@@ -102,22 +105,22 @@ export default function GroupDrawer({
   useEffect(() => {
     setSelectedIds([]);
     recordsQuery.search({
-      status,
-      keyword: keyword.trim() || undefined,
+      _keyword: keyword.trim() || undefined,
       evidenceComplete: evidenceOnly,
+      ...specColumnFilterParams(columnsRef.current, columnFilters),
     });
     // 筛选变化只在显式应用时触发；search 引用稳定。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, keyword, evidenceOnly, groupId]);
+  }, [columnFilters, keyword, evidenceOnly, groupId]);
 
   const firstVersion = useRef(dataVersion);
   useEffect(() => {
     if (dataVersion === firstVersion.current) return;
     groupState.reload();
     recordsQuery.search({
-      status,
-      keyword: keyword.trim() || undefined,
+      _keyword: keyword.trim() || undefined,
       evidenceComplete: evidenceOnly,
+      ...specColumnFilterParams(columnsRef.current, columnFilters),
     });
     attemptsQuery.reload();
     // dataVersion 是页面写操作后的统一刷新信号。
@@ -133,11 +136,12 @@ export default function GroupDrawer({
   const pending = selected.filter((item) => item.status === 0);
   const manual = selected.filter((item) => item.status === 3);
 
-  const columns = useMemo<ColumnsType<DbzDeadLetterRecordSummaryVo>>(() => [
+  const columns = useMemo<SpecColumn<DbzDeadLetterRecordSummaryVo>[]>(() => [
     {
       title: '记录 / 坐标',
       key: 'record',
       width: 190,
+      filter: { field: 'record_key', type: 'text', required: false },
       render: (_, record) => (
         <div className="dbz-group-record-primary">
           <Button type="link" size="small" onClick={() => onOpenRecord(record.id)}>
@@ -152,8 +156,15 @@ export default function GroupDrawer({
     },
     {
       title: '状态',
+      key: 'status',
       dataIndex: 'status',
       width: 92,
+      filter: {
+        field: 'status',
+        type: 'number',
+        required: true,
+        options: dicOptions(deadLetterStatusDic).map((item) => ({ value: String(item.value), label: item.label })),
+      },
       render: (value: DeadLetterStatus) => <StatusTag dic={deadLetterStatusDic} value={value} />,
     },
     {
@@ -178,8 +189,10 @@ export default function GroupDrawer({
     },
     {
       title: '最近发生',
+      key: 'lastSeenMs',
       dataIndex: 'lastSeenMs',
       width: 142,
+      filter: { field: 'last_seen_ms', type: 'datetime', precision: 'datetime', required: true },
       render: (value: string | number) => formatMs(value),
     },
     {
@@ -205,6 +218,20 @@ export default function GroupDrawer({
       ),
     },
   ], [canDiscard, canHandle, canRetry, canUndo, onDiscard, onMarkHandled, onOpenRecord, onRetry, onUndoHandled]);
+
+  // 记录查询的筛选参数要读列声明（同上：用 ref 避开 TDZ）
+  const columnsRef = useRef<SpecColumn<DbzDeadLetterRecordSummaryVo>[]>([]);
+  columnsRef.current = columns;
+
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    setSelectedIds([]);
+    recordsQuery.search({
+      _keyword: keyword.trim() || undefined,
+      evidenceComplete: evidenceOnly,
+      ...specColumnFilterParams(columns, next),
+    });
+  };
 
   return (
     <Drawer
@@ -273,15 +300,6 @@ export default function GroupDrawer({
               <div className="dbz-group-filter-bar">
                 <Select
                   allowClear
-                  aria-label="组内状态"
-                  placeholder="全部状态"
-                  style={{ width: 120 }}
-                  options={dicOptions(deadLetterStatusDic)}
-                  value={status}
-                  onChange={(value: DeadLetterStatus | undefined) => setStatus(value)}
-                />
-                <Select
-                  allowClear
                   aria-label="证据完整度"
                   placeholder="证据状态"
                   style={{ width: 130 }}
@@ -310,6 +328,8 @@ export default function GroupDrawer({
                 rowKey="id"
                 loading={recordsQuery.loading}
                 columns={columns}
+                columnFilters={columnFilters}
+                onColumnFiltersChange={applyColumnFilters}
                 dataSource={recordsQuery.data.list}
                 locale={{ emptyText: recordsQuery.loading ? '加载中…' : '当前筛选下没有组内记录' }}
                 rowSelection={{

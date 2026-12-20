@@ -516,6 +516,15 @@ impl DbzDeadLetterSvc {
 
     /// # 分页查询死信
     pub async fn page(dto: DbzDeadLetterQueryDto) -> Result<Ro<PageRx<DbzDeadLetterVo>>, SvcError> {
+        Self::page_with_extra(dto, Condition::all(), None).await
+    }
+
+    /// 同 `page`，额外叠加一组由 `search/page` 口径翻译出的列筛选条件。
+    pub async fn page_with_extra(
+        dto: DbzDeadLetterQueryDto,
+        extra: Condition,
+        order_by: Option<&str>,
+    ) -> Result<Ro<PageRx<DbzDeadLetterVo>>, SvcError> {
         let db = get_db_conn().map_err(|e| anyhow!("获取数据库连接失败: {e}"))?;
 
         let mut condition = Condition::all();
@@ -564,9 +573,11 @@ impl DbzDeadLetterSvc {
             .unwrap_or(20)
             .clamp(1, 200));
 
+        condition = condition.add(extra);
+
         let (page_num, total, models) = DbzDeadLetterDao::page_by_condition::<_, DeadLetterModel>(
             condition,
-            &Some("last_seen_ms:desc".to_string()),
+            &Some(dead_letter_order(order_by)),
             page_num,
             page_size,
             db.as_ref(),
@@ -1119,6 +1130,18 @@ impl DbzDeadLetterSvc {
     /// 与 [`Self::discard`] 的区别：废弃只改状态、保留追溯；清理不可恢复，用于
     /// 处置历史噪声（例如某条链路长期 400 攒下的大量死信）。
     pub async fn purge(dto: DbzDeadLetterPurgeDto, operator_id: U64) -> Result<Ro<()>, SvcError> {
+        Self::purge_with_extra(dto, operator_id, Condition::all()).await
+    }
+
+    /// 同 `purge`，额外叠加一组由 `search/page` 口径翻译出的列筛选条件。
+    ///
+    /// 页面上的清理范围就是列表当前条件，两处必须用同一份参数，否则会出现
+    /// 「看到的是这几条、删掉的是另外几条」。
+    pub async fn purge_with_extra(
+        dto: DbzDeadLetterPurgeDto,
+        operator_id: U64,
+        extra: Condition,
+    ) -> Result<Ro<()>, SvcError> {
         let db = get_db_conn().map_err(|e| anyhow!("获取数据库连接失败: {e}"))?;
         let operator = i64::from(operator_id);
         let now = now_ms() as i64;
@@ -1153,6 +1176,8 @@ impl DbzDeadLetterSvc {
         if let Some(end_ms) = dto.end_ms {
             condition = condition.add(DeadLetterColumn::LastSeenMs.lte(end_ms));
         }
+
+        condition = condition.add(extra);
 
         // 分批：先查这一批命中的行 → 写墓碑 → 按 id 删除。按 id 删而不是按同一条件再删一次，
         // 是为了让「墓碑记下的坐标」和「实际删掉的行」严格是同一批，不会漏记。
@@ -1834,4 +1859,35 @@ mod tests {
         );
         assert!(reason.contains("字段不合规"));
     }
+}
+
+/// 排序白名单：把前端列头传来的 `字段:dir` 翻成 SQL 列名。
+///
+/// 认 snake_case 也认 camelCase（列 key），认不出的段直接丢弃、全部丢弃时回落
+/// `last_seen_ms:desc`；排序参数不允许拼出白名单以外的列名。
+fn dead_letter_order(raw: Option<&str>) -> String {
+    let allowed = HashMap::from([
+        ("id", "id"),
+        ("status", "status"),
+        ("lastseenms", "last_seen_ms"),
+        ("firstseenms", "first_seen_ms"),
+        ("retrycount", "retry_count"),
+        ("createms", "create_ms"),
+    ]);
+    let mut parts = Vec::new();
+    for expr in raw.unwrap_or_default().split(',') {
+        let mut fields = expr.split(':');
+        let Some(field) = fields.next() else { continue };
+        let column = allowed.get(field.trim().to_lowercase().as_str());
+        let Some(column) = column else { continue };
+        let dir = match fields.next().map(str::trim) {
+            Some(dir) if dir.eq_ignore_ascii_case("asc") => "asc",
+            _ => "desc",
+        };
+        parts.push(format!("{column}:{dir}"));
+    }
+    if parts.is_empty() {
+        return "last_seen_ms:desc".to_string();
+    }
+    parts.join(",")
 }

@@ -3,6 +3,7 @@
 //! 九个手写接口（死信由 Kafka Connect DLQ 产生，没有「上报」入口）：
 //! - `POST /dbz/dead-letter/sync`：立即从 DLQ topic 同步一次
 //! - `GET  /dbz/dead-letter/page`：分页查询
+//! - `GET  /dbz/dead-letter/search/page`：同口径分页，额外解析 `字段-op` / `字段-0…` 列筛选
 //! - `GET  /dbz/dead-letter/pending-count`：待处理计数（前端角标）
 //! - `POST /dbz/dead-letter/retry`：单条/批量重投（写回源 topic，可带修改后报文）
 //! - `POST /dbz/dead-letter/edit-payload`：保存待投报文（不重投）
@@ -19,7 +20,11 @@ use crate::dto::{
     DbzDeadLetterRetryDto, DbzDeadLetterUnmarkHandledDto,
 };
 use crate::svc::DbzDeadLetterSvc;
+use crate::web::ctrl::list_search::{dto_from_query, list_search};
+use dbz_api::mo::dbz_dead_letter::Column as DeadLetterColumn;
 use crate::vo::{DbzDeadLetterCountVo, DbzDeadLetterRetryResultVo, DbzDeadLetterVo};
+use std::collections::HashMap;
+
 use axum::debug_handler;
 use axum::extract::Query;
 use axum::http::HeaderMap;
@@ -68,6 +73,41 @@ pub async fn page(
     Query(dto): Query<DbzDeadLetterQueryDto>,
 ) -> Result<Json<Ro<PageRx<DbzDeadLetterVo>>>, CtrlError> {
     let ro = DbzDeadLetterSvc::page(dto).await?;
+    Ok(Json(ro))
+}
+
+/// # 分页查询（表头列筛选口径）
+///
+/// 与 `/page` 同一份数据，额外的 `字段-op` / `字段-0…` / `_keyword` 由
+/// `SearchParams` 解析后并进同一条条件；业务参数（连接器类型/状态等）不要再用
+/// 驼峰传，改由列筛选按实体列名筛。
+#[utoipa::path(
+    get,
+    path = "/dbz/dead-letter/search/page",
+    responses((status = OK, body = Ro<PageRx<DbzDeadLetterVo>>))
+)]
+#[debug_handler]
+#[log_call]
+pub async fn search_page(
+    Query(query): Query<HashMap<String, String>>,
+) -> Result<Json<Ro<PageRx<DbzDeadLetterVo>>>, CtrlError> {
+    let search = list_search::<DeadLetterColumn>(
+        &query,
+        &[
+            DeadLetterColumn::Topic,
+            DeadLetterColumn::ConnectorName,
+            DeadLetterColumn::RecordKey,
+            DeadLetterColumn::Reason,
+            DeadLetterColumn::FailureDetail,
+        ],
+    );
+    let (page, size) = search.page_size();
+    let mut dto: DbzDeadLetterQueryDto = dto_from_query(&query);
+    dto._page = Some(U64(page));
+    dto._size = Some(U64(size));
+    let ro =
+        DbzDeadLetterSvc::page_with_extra(dto, search.condition, search.order_by.as_deref())
+            .await?;
     Ok(Json(ro))
 }
 
@@ -208,5 +248,39 @@ pub async fn purge(
     Json(dto): Json<DbzDeadLetterPurgeDto>,
 ) -> Result<Json<Ro<()>>, CtrlError> {
     let ro = DbzDeadLetterSvc::purge(dto, required_operator(&headers)?).await?;
+    Ok(Json(ro))
+}
+
+/// # 按列筛选口径清理
+///
+/// 清理范围与 `search/page` 同源：body 里的业务字段照旧，`字段-op` / `字段-0…`
+/// 由 `SearchParams` 解析后并进同一条条件。页面「清理」用这一支，避免
+/// 「列表看到的是筛选后的结果、清掉的是未筛选的一批」。
+#[utoipa::path(
+    delete,
+    path = "/dbz/dead-letter/search/purge",
+    request_body = DbzDeadLetterPurgeDto,
+    responses((status = OK, description = "已按列筛选条件清理"))
+)]
+#[debug_handler]
+#[log_call]
+pub async fn search_purge(
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    Json(dto): Json<DbzDeadLetterPurgeDto>,
+) -> Result<Json<Ro<()>>, CtrlError> {
+    let search = list_search::<DeadLetterColumn>(
+        &query,
+        &[
+            DeadLetterColumn::Topic,
+            DeadLetterColumn::ConnectorName,
+            DeadLetterColumn::RecordKey,
+            DeadLetterColumn::Reason,
+            DeadLetterColumn::FailureDetail,
+        ],
+    );
+    let ro =
+        DbzDeadLetterSvc::purge_with_extra(dto, required_operator(&headers)?, search.condition)
+            .await?;
     Ok(Json(ro))
 }
