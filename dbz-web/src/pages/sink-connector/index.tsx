@@ -13,10 +13,9 @@ import {
   ThunderboltOutlined,
   WarningOutlined,
 } from '@/components/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from '@/components/legacy-ui';
+import { App as AntdApp, Alert, Button, Card, Input, Space, Tag, Tooltip } from '@/components/legacy-ui';
 import { Drawer } from '../../lib/federated-overlay';
-import type { ColumnsType } from '@/components/table-types';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { sinkConnectorApi } from '../../api/sink-connector';
 import type {
@@ -46,15 +45,13 @@ import { useClusterOptions, useSourceOptions } from '../../hooks/useOptions';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, prettyJson, shortId } from '../../utils/format';
 import SinkConnectorForm from './SinkConnectorForm';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
 /** 筛选草稿 */
 interface FilterDraft {
+  /** 跨列关键字；上游连接器 / 运行集群 / 状态 / 启用已各自有列，走表头列筛选 */
   keyword?: string;
-  sourceConnectorId?: Id;
-  kafkaConnectId?: Id;
-  runStatus?: ConnectorRunStatus;
-  enabled?: boolean;
 }
 
 export default function SinkConnectorPage() {
@@ -63,6 +60,8 @@ export default function SinkConnectorPage() {
   const cluster = useClusterOptions();
   const source = useSourceOptions();
   const [draft, setDraft] = useState<FilterDraft>({});
+  /** 表头列筛选：与筛选行的跨列关键字并存，参数一起随分页请求下发 */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<DbzSinkConnectorVo | null>(null);
   const [preview, setPreview] = useState<DbzSinkConnectorVo | null>(null);
@@ -77,18 +76,27 @@ export default function SinkConnectorPage() {
     usePagedQuery<DbzSinkConnectorVo>((params) => sinkConnectorApi.page(params), {}, 10, 'dbz-sink-page');
   const controlledDelete = useControlledDelete(reload);
 
-  const applyFilters = useCallback(
-    (next: FilterDraft) => {
-      search({
-        _keyword: next.keyword?.trim() || undefined,
-        sourceConnectorId: next.sourceConnectorId,
-        kafkaConnectId: next.kafkaConnectId,
-        runStatus: next.runStatus,
-        enabled: next.enabled,
-      });
-    },
-    [search],
-  );
+  /**
+   * 筛选行只留跨列关键字：上游连接器 / 运行集群 / 状态 / 启用都有自己的列，
+   * 改由表头漏斗下发。用普通函数而非 useCallback：它要读下方声明的 `columns`
+   * 拼列筛选参数，而 useCallback 的依赖数组在渲染时求值会踩到列声明的 TDZ。
+   */
+  const applyFilters = (next: FilterDraft) => {
+    setDraft(next);
+    search({
+      _keyword: next.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, columnFilters),
+    });
+  };
+
+  /** 列筛选变化：只重发分页请求，不动筛选行的草稿 */
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    search({
+      _keyword: draft.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, next),
+    });
+  };
 
   const handleDelete = (record: DbzSinkConnectorVo) => {
     controlledDelete.open({
@@ -144,10 +152,11 @@ export default function SinkConnectorPage() {
     search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
-  const columns: ColumnsType<DbzSinkConnectorVo> = [
+  const columns: SpecColumn<DbzSinkConnectorVo>[] = [
     {
       title: '名称',
       dataIndex: 'name',
+      filter: { required: true, placeholder: '名称包含…' },
       width: 150,
       fixed: 'left',
       render: (name: string, record) => (
@@ -166,6 +175,7 @@ export default function SinkConnectorPage() {
     {
       title: '连接器名称',
       dataIndex: 'connectorName',
+      filter: { required: true, placeholder: '连接器名包含…' },
       width: 170,
       ellipsis: true,
       render: (connectorName: string) => (
@@ -177,6 +187,12 @@ export default function SinkConnectorPage() {
     {
       title: '上游连接器',
       dataIndex: 'sourceConnectorId',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'source_connector_id',
+        options: source.options.map((option) => ({ value: String(option.value), label: option.label })),
+      },
       width: 130,
       ellipsis: true,
       render: (id: Id) =>
@@ -185,6 +201,12 @@ export default function SinkConnectorPage() {
     {
       title: '运行集群',
       dataIndex: 'kafkaConnectId',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'kafka_connect_id',
+        options: cluster.options.map((option) => ({ value: String(option.value), label: option.label })),
+      },
       width: 120,
       ellipsis: true,
       render: (id: Id) =>
@@ -193,6 +215,15 @@ export default function SinkConnectorPage() {
     {
       title: '状态',
       dataIndex: 'runStatus',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'run_status',
+        options: dicOptions(connectorRunStatusDic).map((option) => ({
+          value: String(option.value),
+          label: option.label,
+        })),
+      },
       width: 150,
       render: (value: ConnectorRunStatus, record) => (
         <Space size={4} wrap={false}>
@@ -230,6 +261,7 @@ export default function SinkConnectorPage() {
     {
       title: '更新时间',
       dataIndex: 'updateMs',
+      filter: { type: 'datetime', required: true, field: 'update_ms' },
       width: 150,
       className: 'dbz-num',
       render: (ms: string) => formatMs(ms),
@@ -237,6 +269,8 @@ export default function SinkConnectorPage() {
     {
       title: '启用',
       dataIndex: 'enabled',
+      toggle: true,
+      filter: true,
       width: 100,
       fixed: 'right',
       render: (enabled: boolean, record) => (
@@ -339,74 +373,11 @@ export default function SinkConnectorPage() {
           }}
           onSearch={() => applyFilters(draft)}
         />
-        <Select
-          allowClear
-          showSearch
-          optionFilterProp="label"
-          placeholder="上游连接器"
-          style={{ width: 150 }}
-          options={source.options}
-          loading={source.loading}
-          notFoundContent={
-            source.error ? '上游连接器列表加载失败，请刷新重试' : source.loading ? '加载中…' : '暂无上游连接器'
-          }
-          value={draft.sourceConnectorId}
-          onChange={(value) => {
-            const next = { ...draft, sourceConnectorId: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          showSearch
-          optionFilterProp="label"
-          placeholder="运行集群"
-          style={{ width: 140 }}
-          options={cluster.options}
-          loading={cluster.loading}
-          notFoundContent={
-            cluster.error ? '集群列表加载失败，请刷新重试' : cluster.loading ? '加载中…' : '暂无集群'
-          }
-          value={draft.kafkaConnectId}
-          onChange={(value) => {
-            const next = { ...draft, kafkaConnectId: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="状态"
-          style={{ width: 130 }}
-          options={dicOptions(connectorRunStatusDic)}
-          value={draft.runStatus}
-          onChange={(value) => {
-            const next = { ...draft, runStatus: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="启用"
-          style={{ width: 100 }}
-          options={[
-            { value: true, label: '启用' },
-            { value: false, label: '禁用' },
-          ]}
-          value={draft.enabled}
-          onChange={(value) => {
-            const next = { ...draft, enabled: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
         <Button
           onClick={() => {
-            const next: FilterDraft = {};
-            setDraft(next);
-            applyFilters(next);
+            setDraft({});
+            setColumnFilters({});
+            search({});
           }}
         >
           重置
@@ -456,6 +427,8 @@ export default function SinkConnectorPage() {
         onReload={reload}
         sort={sort}
         onSortChange={handleSort}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={applyColumnFilters}
         minWidth={1500}
         rowKey="id"
         loading={loading}

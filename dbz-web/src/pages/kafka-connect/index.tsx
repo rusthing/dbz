@@ -13,9 +13,8 @@ import {
   ThunderboltOutlined,
   UploadOutlined,
 } from '@/components/icons';
-import { Alert, Button, Card, Input, Select, Space, Tooltip } from '@/components/legacy-ui';
-import type { ColumnsType } from '@/components/table-types';
-import { useCallback, useRef, useState, type ChangeEvent } from 'react';
+import { Alert, Button, Card, Input, Space, Tooltip } from '@/components/legacy-ui';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { kafkaConnectApi } from '../../api/kafka-connect';
 import type { DbzKafkaConnectVo, Id, KafkaConnectStatus } from '../../api/types';
@@ -41,13 +40,13 @@ import { useBrokerOptions } from '../../hooks/useOptions';
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, shortId } from '../../utils/format';
 import KafkaConnectForm from './KafkaConnectForm';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
 /** 筛选表单的草稿状态 */
 interface FilterDraft {
+  /** 跨列关键字；状态 / 启用已各自有列，走表头列筛选 */
   keyword?: string;
-  runStatus?: KafkaConnectStatus;
-  enabled?: boolean;
 }
 
 /**
@@ -75,6 +74,8 @@ export default function KafkaConnectPage() {
   const navigate = useNavigate();
   const broker = useBrokerOptions();
   const [draft, setDraft] = useState<FilterDraft>({});
+  /** 表头列筛选：与筛选行的跨列关键字并存，参数一起随分页请求下发 */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<DbzKafkaConnectVo | null>(null);
   const [detectOutcome, setDetectOutcome] = useState<DetectOutcome | null>(null);
@@ -89,16 +90,27 @@ export default function KafkaConnectPage() {
   const controlledDelete = useControlledDelete(reload);
 
   /** 把草稿翻译成 QueryDto 的查询参数；空值不传，避免变成等值条件 */
-  const applyFilters = useCallback(
-    (next: FilterDraft) => {
-      search({
-        _keyword: next.keyword?.trim() || undefined,
-        runStatus: next.runStatus,
-        enabled: next.enabled,
-      });
-    },
-    [search],
-  );
+  /**
+   * 筛选行只留跨列关键字：状态 / 启用都有自己的列，改由表头漏斗下发。
+   * 用普通函数而非 useCallback：它要读下方声明的 `columns` 拼列筛选参数，
+   * useCallback 的依赖数组在渲染时求值会踩到列声明的 TDZ。
+   */
+  const applyFilters = (next: FilterDraft) => {
+    setDraft(next);
+    search({
+      _keyword: next.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, columnFilters),
+    });
+  };
+
+  /** 列筛选变化：只重发分页请求，不动筛选行的草稿 */
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    search({
+      _keyword: draft.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, next),
+    });
+  };
 
   const handleDelete = (record: DbzKafkaConnectVo) => {
     controlledDelete.open({
@@ -151,10 +163,11 @@ export default function KafkaConnectPage() {
     search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
-  const columns: ColumnsType<DbzKafkaConnectVo> = [
+  const columns: SpecColumn<DbzKafkaConnectVo>[] = [
     {
       title: '名称',
       dataIndex: 'name',
+      filter: { required: true, placeholder: '名称包含…' },
       width: 160,
       fixed: 'left',
       render: (name: string, record) => (
@@ -173,6 +186,7 @@ export default function KafkaConnectPage() {
     {
       title: '地址',
       dataIndex: 'url',
+      filter: { required: true, placeholder: '地址包含…' },
       width: 210,
       ellipsis: true,
       render: (url: string) => (
@@ -184,6 +198,12 @@ export default function KafkaConnectPage() {
     {
       title: 'Kafka 集群',
       dataIndex: 'kafkaBrokerId',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'kafka_broker_id',
+        options: broker.options.map((option) => ({ value: String(option.value), label: option.label })),
+      },
       width: 140,
       ellipsis: true,
       render: (id: Id) => {
@@ -200,6 +220,15 @@ export default function KafkaConnectPage() {
     {
       title: '状态',
       dataIndex: 'runStatus',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'run_status',
+        options: dicOptions(kafkaConnectStatusDic).map((option) => ({
+          value: String(option.value),
+          label: option.label,
+        })),
+      },
       width: 100,
       render: (value: KafkaConnectStatus, record) => (
         <StatusTag
@@ -215,6 +244,7 @@ export default function KafkaConnectPage() {
     {
       title: '备注',
       dataIndex: 'remark',
+      filter: { required: false, placeholder: '备注包含…' },
       width: 100,
       ellipsis: true,
       render: (remark?: string | null) => (
@@ -226,6 +256,7 @@ export default function KafkaConnectPage() {
     {
       title: '更新时间',
       dataIndex: 'updateMs',
+      filter: { type: 'datetime', required: true, field: 'update_ms' },
       width: 150,
       className: 'dbz-num',
       render: (ms: string) => formatMs(ms),
@@ -233,6 +264,8 @@ export default function KafkaConnectPage() {
     {
       title: '启用',
       dataIndex: 'enabled',
+      toggle: true,
+      filter: true,
       width: 100,
       fixed: 'right',
       render: (enabled: boolean, record) => (
@@ -320,38 +353,11 @@ export default function KafkaConnectPage() {
           }}
           onSearch={() => applyFilters(draft)}
         />
-        <Select
-          allowClear
-          placeholder="状态"
-          style={{ width: 130 }}
-          options={dicOptions(kafkaConnectStatusDic)}
-          value={draft.runStatus}
-          onChange={(value) => {
-            const next = { ...draft, runStatus: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="启用"
-          style={{ width: 110 }}
-          options={[
-            { value: true, label: '启用' },
-            { value: false, label: '禁用' },
-          ]}
-          value={draft.enabled}
-          onChange={(value) => {
-            const next = { ...draft, enabled: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
         <Button
           onClick={() => {
-            const next: FilterDraft = {};
-            setDraft(next);
-            applyFilters(next);
+            setDraft({});
+            setColumnFilters({});
+            search({});
           }}
         >
           重置
@@ -400,6 +406,8 @@ export default function KafkaConnectPage() {
         onReload={reload}
         sort={sort}
         onSortChange={handleSort}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={applyColumnFilters}
         minWidth={1440}
         rowKey="id"
         loading={loading}

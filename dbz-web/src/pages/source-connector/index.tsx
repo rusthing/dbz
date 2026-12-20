@@ -12,10 +12,9 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
 } from '@/components/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tag, Tooltip } from '@/components/legacy-ui';
+import { App as AntdApp, Alert, Button, Card, Input, Space, Tag, Tooltip } from '@/components/legacy-ui';
 import { Drawer } from '../../lib/federated-overlay';
-import type { ColumnsType } from '@/components/table-types';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { sourceConnectorApi } from '../../api/source-connector';
 import type { ConnectorRunStatus, DbzSourceConnectorVo, Id } from '../../api/types';
 import DetectResultModal, {
@@ -40,20 +39,21 @@ import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatMs, orDash, prettyJson, shortId } from '../../utils/format';
 import SnapshotModal from './SnapshotModal';
 import SourceConnectorForm from './SourceConnectorForm';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
 /** 筛选草稿 */
 interface FilterDraft {
+  /** 跨列关键字；集群 / 状态 / 启用已各自有列，走表头列筛选 */
   keyword?: string;
-  kafkaConnectId?: Id;
-  runStatus?: ConnectorRunStatus;
-  enabled?: boolean;
 }
 
 export default function SourceConnectorPage() {
   const { message, modal } = AntdApp.useApp();
   const cluster = useClusterOptions();
   const [draft, setDraft] = useState<FilterDraft>({});
+  /** 表头列筛选：与筛选行的跨列关键字并存，参数一起随分页请求下发 */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<DbzSourceConnectorVo | null>(null);
   const [preview, setPreview] = useState<DbzSourceConnectorVo | null>(null);
@@ -71,17 +71,27 @@ export default function SourceConnectorPage() {
     usePagedQuery<DbzSourceConnectorVo>((params) => sourceConnectorApi.page(params), {}, 10, 'dbz-source-page');
   const controlledDelete = useControlledDelete(reload);
 
-  const applyFilters = useCallback(
-    (next: FilterDraft) => {
-      search({
-        _keyword: next.keyword?.trim() || undefined,
-        kafkaConnectId: next.kafkaConnectId,
-        runStatus: next.runStatus,
-        enabled: next.enabled,
-      });
-    },
-    [search],
-  );
+  /**
+   * 筛选行只留跨列关键字：集群 / 状态 / 启用都有自己的列，改由表头漏斗下发。
+   * 这里用普通函数而不是 useCallback：它要读 `columns` 拼列筛选参数，
+   * 而列声明在下方，用 useCallback 会让依赖数组在渲染时求值踩到 TDZ。
+   */
+  const applyFilters = (next: FilterDraft) => {
+    setDraft(next);
+    search({
+      _keyword: next.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, columnFilters),
+    });
+  };
+
+  /** 列筛选变化：只重发分页请求，不动筛选行的草稿 */
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    search({
+      _keyword: draft.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, next),
+    });
+  };
 
   const handleDelete = (record: DbzSourceConnectorVo) => {
     controlledDelete.open({
@@ -142,12 +152,13 @@ export default function SourceConnectorPage() {
     search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
-  const columns: ColumnsType<DbzSourceConnectorVo> = [
+  const columns: SpecColumn<DbzSourceConnectorVo>[] = [
     {
       title: '名称',
       dataIndex: 'name',
       width: 150,
       fixed: 'left',
+      filter: { required: true, placeholder: '名称包含…' },
       render: (name: string, record) => (
         <Space direction="vertical" size={0}>
           <span className="dbz-ellipsis" style={{ fontWeight: 500 }} title={orDash(name)}>
@@ -166,6 +177,7 @@ export default function SourceConnectorPage() {
       dataIndex: 'connectorName',
       width: 170,
       ellipsis: true,
+      filter: { required: true, placeholder: '连接器名包含…' },
       render: (connectorName: string) => (
         <Tooltip title={connectorName}>
           <span className="dbz-mono">{orDash(connectorName)}</span>
@@ -177,6 +189,12 @@ export default function SourceConnectorPage() {
       dataIndex: 'kafkaConnectId',
       width: 120,
       ellipsis: true,
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'kafka_connect_id',
+        options: cluster.options.map((option) => ({ value: String(option.value), label: option.label })),
+      },
       render: (id: Id) =>
         cluster.byId.get(id)?.name ??
         (id ? <span className="dbz-mono">#{shortId(id)}</span> : orDash(null)),
@@ -184,7 +202,17 @@ export default function SourceConnectorPage() {
     {
       title: '状态',
       dataIndex: 'runStatus',
+      type: 'number',
       width: 140,
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'run_status',
+        options: dicOptions(connectorRunStatusDic).map((option) => ({
+          value: String(option.value),
+          label: option.label,
+        })),
+      },
       render: (value: ConnectorRunStatus, record) => (
         <Space size={4} wrap={false}>
           <StatusTag
@@ -217,6 +245,7 @@ export default function SourceConnectorPage() {
       dataIndex: 'remark',
       width: 120,
       ellipsis: true,
+      filter: { required: false, placeholder: '备注包含…' },
       render: (remark?: string | null) => (
         <span className="dbz-ellipsis" title={orDash(remark)}>
           {orDash(remark)}
@@ -228,6 +257,7 @@ export default function SourceConnectorPage() {
       dataIndex: 'updateMs',
       width: 150,
       className: 'dbz-num',
+      filter: { type: 'datetime', required: true, field: 'update_ms' },
       render: (ms: string) => formatMs(ms),
     },
     {
@@ -235,6 +265,8 @@ export default function SourceConnectorPage() {
       dataIndex: 'enabled',
       width: 100,
       fixed: 'right',
+      toggle: true,
+      filter: true,
       render: (enabled: boolean, record) => (
         <EnabledSwitch
           enabled={enabled}
@@ -334,56 +366,11 @@ export default function SourceConnectorPage() {
           }}
           onSearch={() => applyFilters(draft)}
         />
-        <Select
-          allowClear
-          showSearch
-          optionFilterProp="label"
-          placeholder="集群"
-          style={{ width: 160 }}
-          options={cluster.options}
-          loading={cluster.loading}
-          notFoundContent={
-            cluster.error ? '集群列表加载失败，请刷新重试' : cluster.loading ? '加载中…' : '暂无集群'
-          }
-          value={draft.kafkaConnectId}
-          onChange={(value) => {
-            const next = { ...draft, kafkaConnectId: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="状态"
-          style={{ width: 140 }}
-          options={dicOptions(connectorRunStatusDic)}
-          value={draft.runStatus}
-          onChange={(value) => {
-            const next = { ...draft, runStatus: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="启用"
-          style={{ width: 100 }}
-          options={[
-            { value: true, label: '启用' },
-            { value: false, label: '禁用' },
-          ]}
-          value={draft.enabled}
-          onChange={(value) => {
-            const next = { ...draft, enabled: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
         <Button
           onClick={() => {
-            const next: FilterDraft = {};
-            setDraft(next);
-            applyFilters(next);
+            setDraft({});
+            setColumnFilters({});
+            search({});
           }}
         >
           重置
@@ -432,6 +419,8 @@ export default function SourceConnectorPage() {
         onReload={reload}
         sort={sort}
         onSortChange={handleSort}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={applyColumnFilters}
         minWidth={1420}
         rowKey="id"
         loading={loading}

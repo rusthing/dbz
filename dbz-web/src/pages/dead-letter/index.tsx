@@ -543,6 +543,11 @@ export default function DeadLetterPage() {
     navigate(`/control-panel?node=4:${encodeURIComponent(connectorId)}`);
   };
 
+  /**
+   * 本页不挂表头列筛选：筛选行同时承担三件事 —— 驱动分页查询、同步到 URL 便于分享、
+   * 作为「清理 / 批量重投」的操作范围文案（purgeScopeText）。同一条件再在表头放一份，
+   * 会出现两处同名字段且清理范围可能按错误的条件执行，风险大于便利。
+   */
   const columns: ColumnsType<DbzDeadLetterVo> = [
     {
       title: '连接器', key: 'connector', width: 147, fixed: 'left', ellipsis: true,

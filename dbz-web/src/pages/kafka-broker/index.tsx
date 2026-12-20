@@ -15,9 +15,8 @@ import {
   ThunderboltOutlined,
   UploadOutlined,
 } from '@/components/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Select, Space, Tooltip } from '@/components/legacy-ui';
-import type { ColumnsType } from '@/components/table-types';
-import { useCallback, useRef, useState, type ChangeEvent } from 'react';
+import { App as AntdApp, Alert, Button, Card, Input, Space, Tooltip } from '@/components/legacy-ui';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { backupApi } from '../../api/backup';
 import { kafkaBrokerApi } from '../../api/kafka-broker';
 import type { DbzKafkaBrokerVo, KafkaBrokerStatus } from '../../api/types';
@@ -39,13 +38,13 @@ import {
 import { usePagedQuery } from '../../hooks/usePagedQuery';
 import { errorMessage, formatDuration, formatMs, orDash, shortId } from '../../utils/format';
 import KafkaBrokerForm from './KafkaBrokerForm';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
 /** 筛选表单的草稿状态 */
 interface FilterDraft {
+  /** 跨列关键字；状态 / 启用已各自有列，走表头列筛选 */
   keyword?: string;
-  runStatus?: KafkaBrokerStatus;
-  enabled?: boolean;
 }
 
 /**
@@ -78,6 +77,8 @@ function statusDetailOf(record: DbzKafkaBrokerVo): StatusDetail {
 export default function KafkaBrokerPage() {
   const { message, modal } = AntdApp.useApp();
   const [draft, setDraft] = useState<FilterDraft>({});
+  /** 表头列筛选：与筛选行的跨列关键字并存，参数一起随分页请求下发 */
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<DbzKafkaBrokerVo | null>(null);
   /** 正在检测的记录ID，用来给按钮转圈 */
@@ -90,17 +91,27 @@ export default function KafkaBrokerPage() {
     usePagedQuery<DbzKafkaBrokerVo>((params) => kafkaBrokerApi.page(params), {}, 10, 'dbz-broker-page');
   const controlledDelete = useControlledDelete(reload);
 
-  /** 把草稿翻译成 QueryDto 的查询参数；空值不传，避免变成等值条件 */
-  const applyFilters = useCallback(
-    (next: FilterDraft) => {
-      search({
-        _keyword: next.keyword?.trim() || undefined,
-        runStatus: next.runStatus,
-        enabled: next.enabled,
-      });
-    },
-    [search],
-  );
+  /**
+   * 筛选行只留跨列关键字：状态 / 启用都有自己的列，改由表头漏斗下发。
+   * 用普通函数而非 useCallback：它要读下方声明的 `columns` 拼列筛选参数，
+   * useCallback 的依赖数组会在渲染时求值，踩到列声明的 TDZ。
+   */
+  const applyFilters = (next: FilterDraft) => {
+    setDraft(next);
+    search({
+      _keyword: next.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, columnFilters),
+    });
+  };
+
+  /** 列筛选变化：只重发分页请求，不动筛选行的草稿 */
+  const applyColumnFilters = (next: ColumnFilterValues) => {
+    setColumnFilters(next);
+    search({
+      _keyword: draft.keyword?.trim() || undefined,
+      ...specColumnFilterParams(columns, next),
+    });
+  };
 
   /**
    * # 检测连通性
@@ -183,10 +194,11 @@ export default function KafkaBrokerPage() {
     search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
   };
 
-  const columns: ColumnsType<DbzKafkaBrokerVo> = [
+  const columns: SpecColumn<DbzKafkaBrokerVo>[] = [
     {
       title: '名称',
       dataIndex: 'name',
+      filter: { required: true, placeholder: '名称包含…' },
       width: 150,
       fixed: 'left',
       render: (name: string, record) => (
@@ -205,6 +217,7 @@ export default function KafkaBrokerPage() {
     {
       title: 'Broker 地址',
       dataIndex: 'bootstrapServers',
+      filter: { required: true, placeholder: '地址包含…' },
       width: 200,
       render: (servers: string) => (
         <Tooltip title={servers}>
@@ -216,12 +229,22 @@ export default function KafkaBrokerPage() {
     {
       title: '安全协议',
       dataIndex: 'securityProtocol',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'security_protocol',
+        options: dicOptions(kafkaSecurityProtocolDic).map((option) => ({
+          value: String(option.value),
+          label: option.label,
+        })),
+      },
       width: 150,
       render: (value: number) => <StatusTag dic={kafkaSecurityProtocolDic} value={value} />,
     },
     {
       title: '认证账号',
       dataIndex: 'saslUsername',
+      filter: { required: false, placeholder: '账号包含…' },
       width: 110,
       ellipsis: true,
       render: (username?: string | null) => orDash(username),
@@ -229,6 +252,15 @@ export default function KafkaBrokerPage() {
     {
       title: '状态',
       dataIndex: 'runStatus',
+      filter: {
+        type: 'number',
+        required: true,
+        field: 'run_status',
+        options: dicOptions(kafkaBrokerStatusDic).map((option) => ({
+          value: String(option.value),
+          label: option.label,
+        })),
+      },
       width: 100,
       render: (value: KafkaBrokerStatus, record) => (
         <StatusTag dic={kafkaBrokerStatusDic} value={value} detail={statusDetailOf(record)} />
@@ -237,6 +269,7 @@ export default function KafkaBrokerPage() {
     {
       title: '备注',
       dataIndex: 'remark',
+      filter: { required: false, placeholder: '备注包含…' },
       width: 110,
       ellipsis: true,
       render: (remark?: string | null) => (
@@ -248,6 +281,8 @@ export default function KafkaBrokerPage() {
     {
       title: '启用',
       dataIndex: 'enabled',
+      toggle: true,
+      filter: true,
       width: 100,
       fixed: 'right',
       render: (enabled: boolean, record) => (
@@ -320,38 +355,11 @@ export default function KafkaBrokerPage() {
           }}
           onSearch={() => applyFilters(draft)}
         />
-        <Select
-          allowClear
-          placeholder="状态"
-          style={{ width: 130 }}
-          options={dicOptions(kafkaBrokerStatusDic)}
-          value={draft.runStatus}
-          onChange={(value) => {
-            const next = { ...draft, runStatus: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
-        <Select
-          allowClear
-          placeholder="启用"
-          style={{ width: 110 }}
-          options={[
-            { value: true, label: '启用' },
-            { value: false, label: '禁用' },
-          ]}
-          value={draft.enabled}
-          onChange={(value) => {
-            const next = { ...draft, enabled: value };
-            setDraft(next);
-            applyFilters(next);
-          }}
-        />
         <Button
           onClick={() => {
-            const next: FilterDraft = {};
-            setDraft(next);
-            applyFilters(next);
+            setDraft({});
+            setColumnFilters({});
+            search({});
           }}
         >
           重置
@@ -402,6 +410,8 @@ export default function KafkaBrokerPage() {
         onReload={reload}
         sort={sort}
         onSortChange={handleSort}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={applyColumnFilters}
         minWidth={1180}
         rowKey="id"
         loading={loading}
