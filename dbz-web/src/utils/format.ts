@@ -5,7 +5,7 @@
  * 「展示约定」一节——空值一律 `--`，不区分「没有」与「空字符串」。
  */
 
-import dayjs from 'dayjs';
+import dayjs from "@/lib/dayjs";
 import { ApiError } from '../api/client';
 
 /** 空值占位。统一用两个连字符，避免和真正的 `-`（如正则里的减号）混淆 */

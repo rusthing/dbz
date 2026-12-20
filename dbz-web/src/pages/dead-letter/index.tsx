@@ -15,7 +15,7 @@ import {
   CheckOutlined, DeleteOutlined, ExportOutlined, FilterOutlined,
   InfoCircleOutlined, RedoOutlined, ReloadOutlined, UndoOutlined, WarningOutlined,
 } from '@/components/icons';
-import dayjs, { type Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from "@/lib/dayjs";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -55,7 +55,8 @@ interface FilterDraft {
   failureCategory?: DeadLetterFailureCategory;
   failureSubtype?: DeadLetterFailureSubtype;
   reason?: string;
-  range?: [Dayjs, Dayjs] | null;
+  /** 起止都可空：用户可能只选一端，RangePicker 的原生语义就是半开。 */
+  range?: [Dayjs | null, Dayjs | null] | null;
 }
 
 interface ConnectorOption { value: Id; label: string; connectorId: Id }

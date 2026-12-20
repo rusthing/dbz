@@ -2,7 +2,7 @@
 import { Alert, Button, DatePicker, Input, InputNumber, Select, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { ResetFiltersButton } from '@/components/ui/primitives';
 import { FilterOutlined, ReloadOutlined, WarningOutlined } from '@/components/icons';
-import dayjs, { type Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from "@/lib/dayjs";
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
 import type {
@@ -34,7 +34,7 @@ export interface GroupFilterDraft {
   dlqPartition?: number;
   dlqOffset?: number;
   evidenceComplete?: boolean;
-  range?: [Dayjs, Dayjs] | null;
+  range?: [Dayjs | null, Dayjs | null] | null;
 }
 
 export const ERROR_FAMILY_OPTIONS = [
