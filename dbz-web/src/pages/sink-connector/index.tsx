@@ -39,7 +39,7 @@ import {
 import { restartManagedConnector } from '../../components/connector-ops/restart';
 import EnabledSwitch from '../../components/EnabledSwitch';
 import { useControlledDelete } from '../../components/ControlledDeleteModal';
-import StatusTag from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { connectorRunStatusDic, dicOptions } from '../../dic';
 import { useClusterOptions, useSourceOptions } from '../../hooks/useOptions';
 import { usePagedQuery } from '@/lib/usePagedQuery';

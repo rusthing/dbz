@@ -72,7 +72,7 @@ import type {
   DeadLetterConnectorType,
   Id,
 } from '../../api/types';
-import StatusTag from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { connectorRunStatusDic, kafkaConnectorStatusDic } from '../../dic';
 import { useAsync, type AsyncState } from '@/lib/useAsync';
 import { errorMessage, formatMs, orDash, prettyJson, truncate } from '../../utils/format';

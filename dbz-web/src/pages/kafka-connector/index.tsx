@@ -23,7 +23,8 @@ import type {
   KafkaConnectorTaskVo,
   KafkaConnectorVo,
 } from '../../api/types';
-import StatusTag, { type StatusDetail } from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
+import type { StatusDetail } from '@/components/ui/status-tag';
 import { kafkaConnectorStatusDic } from '../../dic';
 import { useAsync } from '@/lib/useAsync';
 import { sortRows } from '@/lib/table-sort';

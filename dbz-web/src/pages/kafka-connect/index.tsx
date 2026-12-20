@@ -33,8 +33,8 @@ import {
 } from '../../components/connector-ops/detect';
 import EnabledSwitch from '../../components/EnabledSwitch';
 import { useControlledDelete } from '../../components/ControlledDeleteModal';
-import StatusTag from '../../components/StatusTag';
-import type { StatusDetail } from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
+import type { StatusDetail } from '@/components/ui/status-tag';
 import { dicOptions, kafkaConnectStatusDic } from '../../dic';
 import { useBrokerOptions } from '../../hooks/useOptions';
 import { usePagedQuery } from '@/lib/usePagedQuery';

@@ -10,7 +10,7 @@ import type {
   DbzKafkaConnectVo,
   KafkaConnectorVo,
 } from '../../api/types';
-import type { StatusDetail } from '../../components/StatusTag';
+import type { StatusDetail } from '@/components/ui/status-tag';
 import {
   dicLabel,
   kafkaSaslMechanismDic,

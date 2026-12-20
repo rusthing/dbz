@@ -26,8 +26,8 @@ import RestoreClusterModal, {
 import { backupFileName, downloadJson } from '../control-panel/connect-transfer';
 import EnabledSwitch from '../../components/EnabledSwitch';
 import { useControlledDelete } from '../../components/ControlledDeleteModal';
-import StatusTag from '../../components/StatusTag';
-import type { StatusDetail } from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
+import type { StatusDetail } from '@/components/ui/status-tag';
 import {
   dicLabel,
   dicOptions,

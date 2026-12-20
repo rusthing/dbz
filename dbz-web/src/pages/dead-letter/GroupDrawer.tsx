@@ -15,7 +15,7 @@ import { useAsync } from '@/lib/useAsync';
 import { usePagedQuery } from '@/lib/usePagedQuery';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
 import { formatMs, orDash, shortId } from '../../utils/format';
-import StatusTag from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { useAuth } from '../../auth/AuthContext';
 import {
   SpecTable, specColumnFilterParams, type SpecColumn,

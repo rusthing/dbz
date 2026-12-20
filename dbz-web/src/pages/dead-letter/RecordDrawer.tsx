@@ -9,7 +9,7 @@ import type {
   Id,
 } from '../../api/types';
 import type { ApiError } from '../../api/client';
-import StatusTag from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { useAuth } from '../../auth/AuthContext';
 import { deadLetterFailureCategoryDic, deadLetterFailureSubtypeDic, deadLetterStatusDic } from '../../dic';
 import { formatMs, orDash, shortId } from '../../utils/format';

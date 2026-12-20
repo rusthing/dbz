@@ -23,7 +23,7 @@ import { toApiError } from '@/lib/usePagedQuery';
 import type {
   DbzDeadLetterAttemptVo, DbzDeadLetterGroupVo, DbzDeadLetterVo, DeadLetterStatus, Id,
 } from '../../api/types';
-import StatusTag from '../../components/StatusTag';
+import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import {
   deadLetterFailureCategoryDic, deadLetterFailureSubtypeDic, deadLetterStatusDic, dicOptions,
 } from '../../dic';
