@@ -9,7 +9,6 @@
  * `CanvasNodeAction` 枚举，避免两套操作口径漂移。
  */
 import { Button, Space, Switch, Tag, Tooltip } from '@/components/legacy-ui';
-import type { ColumnsType } from '@/components/table-types';
 import {
   NODE_KIND_COLOR,
   NODE_KIND_LABEL,
@@ -23,7 +22,8 @@ import {
   kafkaBrokerStatusDic,
   kafkaConnectStatusDic,
 } from '../../dic';
-import { SpecTable, type SpecSort } from '../../components/SpecTable';
+import { SpecTable, filterSpecRows, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import type { ColumnFilterValues } from '@/components/crud/column-filter';
 import { sortRows } from '../../lib/sort-rows';
 import { useMemo, useState } from 'react';
 
@@ -96,11 +96,21 @@ export function ControlPanelTable({
   onToggleNode,
   togglingNodeKey,
 }: ControlPanelTableProps) {
-  const columns: ColumnsType<CanvasNode> = [
+  // 侧栏表就是画布里的全量节点（不再单独请求），属于快照表：表头漏斗本地筛。
+  const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
+
+  const columns: SpecColumn<CanvasNode>[] = [
     {
       title: '类型',
       dataIndex: 'kind',
       width: 130,
+      // 有 options 即按枚举处理（多选 + 全选/取消），不要另写 type。
+      filter: {
+        options: (Object.keys(NODE_KIND_LABEL) as CanvasNodeKind[]).map((kind) => ({
+          value: kind,
+          label: NODE_KIND_LABEL[kind],
+        })),
+      },
       render: (kind: CanvasNodeKind) => (
         <Tag color={NODE_KIND_COLOR[kind]}>{NODE_KIND_LABEL[kind]}</Tag>
       ),
@@ -109,6 +119,7 @@ export function ControlPanelTable({
       title: '名称',
       dataIndex: 'name',
       width: 200,
+      filter: true,
       render: (name: string, node) => (
         <button
           type="button"
@@ -119,18 +130,22 @@ export function ControlPanelTable({
         </button>
       ),
     },
-    { title: '标识 / topic', dataIndex: 'sub', ellipsis: true },
+    { title: '标识 / topic', dataIndex: 'sub', ellipsis: true, filter: true },
     {
       title: '所属集群',
       key: 'broker',
       width: 160,
       ellipsis: true,
+      filter: true,
       render: (_: unknown, node) => node.broker?.name ?? '—',
     },
     {
       title: '状态',
       key: 'status',
       width: 110,
+      // 状态文案跨种类取自不同字典（Kafka / Connect / 连接器各有词表），
+      // 拼一份并集选项既难维护又会随字典漂移，这里按文案文本筛。
+      filter: true,
       render: (_: unknown, node) => {
         const s = statusOf(node);
         return <Tag color={s.color}>{s.label}</Tag>;
@@ -140,6 +155,8 @@ export function ControlPanelTable({
       title: '启用',
       key: 'enabled',
       width: 78,
+      // 开关列：布尔量必须用开关的筛法（是 / 否）而不是文本框。
+      filter: { type: 'boolean' },
       render: (_: unknown, node) => {
         const record = node.record as { enabled: boolean };
         const busy = togglingNodeKey === node.key;
@@ -193,7 +210,15 @@ export function ControlPanelTable({
         minWidth={1100}
         rowKey="key"
         columns={columns}
-        dataSource={rows}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={setColumnFilters}
+        dataSource={filterSpecRows(rows, columns, columnFilters, (node, key) => {
+          // 派生列（集群名、状态文案、开关值）按渲染口径取值，和用户看到的字一致。
+          if (key === 'broker') return node.broker?.name ?? '';
+          if (key === 'status') return statusOf(node).label;
+          if (key === 'enabled') return (node.record as { enabled?: boolean }).enabled;
+          return (node as unknown as Record<string, unknown>)[key];
+        })}
         pagination={{ pageSize: 50, showSizeChanger: false }}
         rowClassName={(node) => (node.key === selectedNodeKey ? 'dbz-table-row-selected' : '')}
         onRow={(node) => ({ onClick: () => onSelectNode(node.key) })}
