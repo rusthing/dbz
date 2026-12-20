@@ -3,11 +3,16 @@
  * 旧调用方仍拿到 `extra` 和带 code/detail 的 ApiError；特殊响应不套 CRUD 解析器。
  */
 import { ApiError, request, toQueryString } from '@/lib/http';
+import type { PageQuery } from '@/lib/api-types';
 import type { PageRx, Ro } from './types';
 
 export { ApiError, toQueryString };
 
-export type QueryParams = Record<string, string | number | boolean | null | undefined>;
+/**
+ * 业务查询参数：与框架 `search/page` 的口径一致（`字段-op` / `字段-0…`），
+ * 所以值可以是数组 —— 列筛选的枚举多选就是 `字段-0=a&字段-1=b`。
+ */
+export type QueryParams = PageQuery;
 
 async function call<T>(
   method: string,

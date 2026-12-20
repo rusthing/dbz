@@ -19,8 +19,11 @@ import type {
 const BASE = '/dbz/source-connector';
 
 export const sourceConnectorApi = {
-  /** 分页查询（QueryDto：`kafkaConnectId` / `name` / `connectorName` / `runStatus` / `enabled` + 分页参数） */
-  page: (params?: QueryParams): Promise<PageRx<DbzSourceConnectorVo>> => apiGetPage(BASE + '/page', params),
+  /**
+   * 分页查询：走框架 `search/page`，列筛选的 `字段-op` / `字段-0…` 才解析得到。
+   * QueryDto：`name` / `connectorName` / `run_status` / `enabled` + 分页参数。
+   */
+  page: (params?: QueryParams): Promise<PageRx<DbzSourceConnectorVo>> => apiGetPage(BASE + '/search/page', params),
 
   /** 全量列表 */
   list: (params?: QueryParams): Promise<DbzSourceConnectorVo[]> => apiGetList(BASE + '/list', params),

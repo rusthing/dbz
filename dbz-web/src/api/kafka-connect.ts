@@ -18,8 +18,11 @@ import type {
 const BASE = '/dbz/kafka-connect';
 
 export const kafkaConnectApi = {
-  /** 分页查询（QueryDto：`name` / `url` / `runStatus` / `enabled` + `_keyword` / `_page` / `_size`） */
-  page: (params?: QueryParams): Promise<PageRx<DbzKafkaConnectVo>> => apiGetPage(BASE + '/page', params),
+  /**
+   * 分页查询：走框架 `search/page`，列筛选的 `字段-op` / `字段-0…` 才解析得到。
+   * QueryDto：`name` / `url` / `run_status` / `enabled` + 分页参数。
+   */
+  page: (params?: QueryParams): Promise<PageRx<DbzKafkaConnectVo>> => apiGetPage(BASE + '/search/page', params),
 
   /** 全量列表，用于下拉选项与总览统计 */
   list: (params?: QueryParams): Promise<DbzKafkaConnectVo[]> => apiGetList(BASE + '/list', params),

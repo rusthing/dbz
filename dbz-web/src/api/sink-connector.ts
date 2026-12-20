@@ -16,8 +16,11 @@ import type {
 const BASE = '/dbz/sink-connector';
 
 export const sinkConnectorApi = {
-  /** 分页查询（QueryDto：`sourceConnectorId` / `kafkaConnectId` / `name` / `connectorName` / `runStatus` / `enabled`） */
-  page: (params?: QueryParams): Promise<PageRx<DbzSinkConnectorVo>> => apiGetPage(BASE + '/page', params),
+  /**
+   * 分页查询：走框架 `search/page`，列筛选的 `字段-op` / `字段-0…` 才解析得到。
+   * QueryDto：`name` / `connectorName` / `run_status` / `enabled` + 分页参数。
+   */
+  page: (params?: QueryParams): Promise<PageRx<DbzSinkConnectorVo>> => apiGetPage(BASE + '/search/page', params),
 
   /** 全量列表 */
   list: (params?: QueryParams): Promise<DbzSinkConnectorVo[]> => apiGetList(BASE + '/list', params),

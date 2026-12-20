@@ -21,8 +21,11 @@ import type {
 const BASE = '/dbz/kafka-broker';
 
 export const kafkaBrokerApi = {
-  /** 分页查询（QueryDto：`name` / `bootstrapServers` / `runStatus` / `enabled` + 分页参数） */
-  page: (params?: QueryParams): Promise<PageRx<DbzKafkaBrokerVo>> => apiGetPage(BASE + '/page', params),
+  /**
+   * 分页查询：走框架 `search/page`，列筛选的 `字段-op` / `字段-0…` 才解析得到。
+   * QueryDto：`name` / `bootstrap_servers` / `run_status` / `enabled` + 分页参数。
+   */
+  page: (params?: QueryParams): Promise<PageRx<DbzKafkaBrokerVo>> => apiGetPage(BASE + '/search/page', params),
 
   /** 全量列表，用于下拉选项与总览统计 */
   list: (params?: QueryParams): Promise<DbzKafkaBrokerVo[]> => apiGetList(BASE + '/list', params),
