@@ -136,6 +136,10 @@
 {"m":"GET","p":"/dbz/dead-letter/runtime-faults","a":"authz","g":"008004001"}
 {"m":"POST","p":"/dbz/dead-letter/sync","a":"authz","g":"008004001"}
 {"m":"POST","p":"/dbz/dead-letter/unmark-handled","a":"authz","g":"008004001"}
+{"m":"DELETE","p":"/dbz/dead-letter/search/purge","a":"authz","g":"008004001"}
+{"m":"GET","p":"/dbz/dead-letter/search/group/page","a":"authz","g":"008004001"}
+{"m":"GET","p":"/dbz/dead-letter/search/group/{id}/records","a":"authz","g":"008004001"}
+{"m":"GET","p":"/dbz/dead-letter/search/page","a":"authz","g":"008004001"}
 {"m":"GET","p":"/dbz/backup/export","a":"authz","g":"008004002"}
 {"m":"POST","p":"/dbz/backup/restore","a":"authz","g":"008004002"}
 {"m":"GET","p":"/dbz/openapi.json","a":"authn"}
