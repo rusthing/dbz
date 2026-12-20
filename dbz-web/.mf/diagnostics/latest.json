@@ -1,0 +1,10 @@
+{
+  "latestErrorEvent": {
+    "code": "TYPE-001",
+    "message": "Failed to generate type declaration. Execute the below cmd to reproduce and fix the error. #TYPE-001\nargs: {\"cmd\":\"/Users/zbz/n/bin/node /Users/zbz/workspace/rusthing/dbz/dbz-web/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript/bin/tsc --project /Users/zbz/workspace/rusthing/dbz/dbz-web/node_modules/.federation/tsconfig.9d2a44576d59d8b233175532b9811aa9.json\"}\nView the docs to see how to solve: https://module-federation.io/guide/troubleshooting/type#type-001",
+    "args": {
+      "cmd": "/Users/zbz/n/bin/node /Users/zbz/workspace/rusthing/dbz/dbz-web/node_modules/.pnpm/typescript@5.9.3/node_modules/typescript/bin/tsc --project /Users/zbz/workspace/rusthing/dbz/dbz-web/node_modules/.federation/tsconfig.9d2a44576d59d8b233175532b9811aa9.json"
+    },
+    "timestamp": 1797313736306
+  }
+}

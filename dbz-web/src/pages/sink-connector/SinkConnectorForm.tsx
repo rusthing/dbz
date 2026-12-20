@@ -24,6 +24,7 @@ import type { DbzSinkConnectorVo, DbzSourceConnectorVo, Id } from '../../api/typ
 import ConnectorConfigEditor, { checkConnectorConfig } from '../../components/ConnectorConfigEditor';
 import { useCancelConfirm } from '../../hooks/useCancelConfirm';
 import { errorMessage } from '@/lib/error-hints';
+import { isDisabled } from "@/lib/active";
 
 interface FixedSource {
   id: Id;
@@ -80,6 +81,7 @@ export default function SinkConnectorForm({
     () =>
       [...sources]
         .sort((left, right) => left.name.localeCompare(right.name))
+        .filter((source) => !isDisabled(source))
         .map((source) => ({ value: source.id, label: source.name })),
     [sources],
   );

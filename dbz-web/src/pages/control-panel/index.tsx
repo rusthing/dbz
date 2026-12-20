@@ -122,6 +122,7 @@ import KafkaConnectForm from '../kafka-connect/KafkaConnectForm';
 import SinkConnectorForm from '../sink-connector/SinkConnectorForm';
 import SnapshotModal from '../source-connector/SnapshotModal';
 import SourceConnectorForm from '../source-connector/SourceConnectorForm';
+import { activeRecords } from "@/lib/active";
 
 /** 实时状态查询的最长等待时间：单台 Connect 卡住不能拖死整个视图 */
 const LIVE_TIMEOUT_MS = 15_000;
@@ -829,7 +830,7 @@ export default function ControlPanelPage() {
   /** 导入结果按分类汇总：覆盖两种口径必须分开统计 */
 
   const clusterOptions = useMemo(
-    () => state.data.connects.map((cluster) => ({ value: cluster.id, label: cluster.name })),
+    () => activeRecords(state.data.connects).map((cluster) => ({ value: cluster.id, label: cluster.name })),
     [state.data.connects],
   );
 
