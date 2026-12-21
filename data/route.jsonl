@@ -143,3 +143,5 @@
 {"m":"GET","p":"/dbz/backup/export","a":"authz","g":"008004002"}
 {"m":"POST","p":"/dbz/backup/restore","a":"authz","g":"008004002"}
 {"m":"GET","p":"/dbz/openapi.json","a":"authn"}
+{"m":"GET","p":"/dbz/swagger-ui","a":"authn"}
+{"m":"GET","p":"/dbz/swagger-ui/{*rest}","a":"authn"}
