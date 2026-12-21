@@ -594,7 +594,7 @@ export default function DeadLetterPage() {
       ) : <Typography.Text type="secondary">未重投</Typography.Text>,
     },
     {
-      title: '操作', key: 'actions', width: 230, fixed: 'right',
+      title: '操作', key: 'actions', fixed: 'right',
       render: (_, record) => (
         <Space size={4} wrap>
           <Button type="link" size="small" onClick={() => openRecord(record.id, record)}>详情</Button>
