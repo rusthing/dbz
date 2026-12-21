@@ -217,8 +217,9 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
   return (
     <>
       <div className="dbz-toolbar">
+        {/* 规范 §7 第 4 条：总数只在列表左下角（SpecTable 自己那一处），工具条这里只留说明。 */}
         <Typography.Text type="secondary">
-          共 {data.length} 个连接器（含集群上未纳管的），展开行可查看任务与异常
+          含集群上未纳管的连接器；展开行可查看任务与异常
         </Typography.Text>
       </div>
       <SpecTable<KafkaConnectorVo>
