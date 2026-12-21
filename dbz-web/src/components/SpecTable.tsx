@@ -386,7 +386,7 @@ export function SpecTable<T extends object>({
    *   级别……）。这类列内容就是「一个徽标几个字」，写死 150 或均分会留出一大片空白；
    *   但页面已经量过宽度的（比如两行的活动状态差异列）按页面写的走，不被自动收窄。
    */
-  const ENUM_KEY_RE = /^(status|state|type|kind|level|enabled|disabled|active|flag|category|mode|scope|result|severity|priority)$/i;
+  const ENUM_KEY_RE = /^(status|state|type|kind|level|enabled|disabled|active|flag|category|mode|scope|result|severity|priority)(id)?$/i;
   const isEnumKey = (key: string): boolean => ENUM_KEY_RE.test(key.split(".").pop() ?? key);
 
   /** 自动定宽的字典列：页面没表过态（无 width / minWidth / ellipsis），宽度也只放到内容够用。 */
@@ -591,7 +591,7 @@ export function SpecTable<T extends object>({
 
   return (
     <div
-      className={cn("spec-table-root flex min-h-0 flex-col", fill && "min-h-[260px] flex-1", fullscreen && "fixed inset-0 z-[70] bg-canvas p-4", className)}
+      className={cn("spec-table-root flex min-h-0 flex-col", fill && "min-h-[260px] flex-1", fullscreen && "fixed inset-0 z-[55] bg-canvas p-4", className)}
       style={style}
       data-spec-table={pageKey}
     >
