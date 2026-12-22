@@ -13,11 +13,11 @@
     "test": "vitest run",
     "manifest": "node scripts/export-page-components.mjs dbz",
     "smoke": "node scripts/smoke.mjs",
-    "kit:check": "node scripts/frontend-kit.mjs check --to ."
+    "kit:check": "node scripts/frontend-kit.mjs check --to .",
+    "spec:lint": "node scripts/spec-lint.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.59.0",
-    "dayjs": "^1.11.13",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
