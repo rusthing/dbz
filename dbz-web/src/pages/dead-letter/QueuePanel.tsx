@@ -364,7 +364,7 @@ export default function QueuePanel({
           pageSize: groups.pageSize,
           total: groups.data.total,
           showSizeChanger: true,
-          showTotal: (total: number) => `共 ${total} 个问题组`,
+
           onChange: (page, size) => {
             if (size !== groups.pageSize) {
               groups.setPageSize(size);
