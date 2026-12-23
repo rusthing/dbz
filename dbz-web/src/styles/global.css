@@ -786,62 +786,6 @@ input[type='color']:not(:disabled) {
   max-height: 300px;
 }
 
-.dbz-overview-strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(104px, 1fr));
-  gap: 1px;
-  flex: none;
-  overflow: hidden;
-  border: 1px solid var(--dbz-line);
-  border-radius: 8px;
-  background: var(--dbz-line);
-}
-
-.dbz-overview-metric {
-  display: flex;
-  min-width: 0;
-  min-height: 84px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 9px 11px;
-  border: 0;
-  background: var(--dbz-surface);
-  text-align: left;
-  color: var(--dbz-text-3);
-  cursor: default;
-}
-
-.dbz-overview-metric.is-clickable {
-  cursor: pointer;
-}
-
-.dbz-overview-metric.is-clickable:hover,
-.dbz-overview-metric.is-active {
-  background: var(--dbz-accent-soft);
-}
-
-.dbz-overview-metric > span {
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.dbz-overview-metric > strong {
-  color: var(--dbz-text-1);
-  font-size: 22px;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-
-.dbz-overview-metric > small {
-  width: 100%;
-  overflow: hidden;
-  color: var(--dbz-text-3);
-  font-size: 10.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .dbz-overview-foot {
   display: flex;
   justify-content: space-between;
@@ -1268,24 +1212,12 @@ input[type='color']:not(:disabled) {
 }
 
 @media (max-width: 1280px) {
-  .dbz-overview-strip {
-    grid-template-columns: repeat(4, minmax(120px, 1fr));
-  }
-
   .dbz-group-count-grid {
     grid-template-columns: repeat(4, minmax(80px, 1fr));
   }
 }
 
 @media (max-width: 768px) {
-  .dbz-overview-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .dbz-overview-metric {
-    min-height: 76px;
-  }
-
   .dbz-runtime-actions {
     width: 100%;
     margin-left: 0;

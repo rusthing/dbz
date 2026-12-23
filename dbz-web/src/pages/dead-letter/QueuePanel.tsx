@@ -1,6 +1,6 @@
 /** 问题队列：紧凑概览、组合筛选、问题组分页；完整证据在抽屉中逐级打开。 */
 import { Alert, Button, Input, Select, Tag, Tooltip } from '@/components/legacy-ui';
-import { ResetFiltersButton } from '@/components/ui/primitives';
+import { ResetFiltersButton, StatCard, StatCardRow } from '@/components/ui/primitives';
 import { ReloadOutlined, WarningOutlined } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
@@ -245,38 +245,80 @@ export default function QueuePanel({
   };
 
   const ov = overview.data;
-  const metric = (label: string, value: number | undefined, hint: string, onClick?: () => void, active?: boolean) => (
-    <button
-      type="button"
-      className={`dbz-overview-metric ${onClick ? 'is-clickable' : ''} ${active ? 'is-active' : ''}`}
-      onClick={onClick}
-      disabled={!onClick}
-      title={hint}
-    >
-      <span>{label}</span>
-      <strong>{value ?? '--'}</strong>
-      <small>{hint}</small>
-    </button>
-  );
+  const pendingActive = draft.status === 0;
+  const retriedActive = draft.status === 1;
+  const evidenceActive = draft.evidenceComplete === false;
 
   return (
     <div className="dbz-queue-panel">
       {overview.error && (
         <ErrorBlock error={overview.error} onRetry={overview.reload} noun="问题概览" />
       )}
-      <section className="dbz-overview-strip" aria-label="死信问题概览">
-        {metric('待处理问题组', ov?.pendingGroupCount, `共 ${ov?.groupCount ?? '--'} 个保留组`, () => patch({ status: 0 }), draft.status === 0)}
-        {metric('待处理记录', ov?.pendingCount, '仍可重投或终结', () => patch({ status: 0 }), draft.status === 0)}
-        {metric('近 24h 事件', ov?.last24hEventCount, '首次出现的 DLQ 事件')}
-        {metric('已写回待核实', ov?.retriedCount, '不是下游恢复数', () => patch({ status: 1 }), draft.status === 1)}
-        {metric('重投尝试', ov?.retryAttemptCount, '不可变历史总数')}
-        {metric('证据缺口组', ov?.evidenceIncompleteGroupCount, '历史或截断证据', () => patch({ evidenceComplete: false }), draft.evidenceComplete === false)}
-        {metric('恢复无法关联', ov?.unverifiableRecoveryGroupCount, '无下游成功回执')}
-      </section>
+      <StatCardRow storageKey="dbz-dead-letter" title="死信概览" cols="sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="待处理问题组"
+          value={ov?.pendingGroupCount ?? '--'}
+          accent="danger"
+          footer={`共 ${ov?.groupCount ?? '--'} 个保留组`}
+          active={pendingActive}
+          onPress={() => patch({ status: 0 })}
+        />
+        <StatCard
+          label="待处理记录"
+          value={ov?.pendingCount ?? '--'}
+          accent="danger"
+          footer="仍可重投或终结"
+          active={pendingActive}
+          onPress={() => patch({ status: 0 })}
+        />
+        <StatCard
+          label="近 24h 事件"
+          value={ov?.last24hEventCount ?? '--'}
+          footer="首次出现的 DLQ 事件"
+        />
+        <StatCard
+          label="已写回待核实"
+          value={ov?.retriedCount ?? '--'}
+          accent="warn"
+          footer="不是下游恢复数"
+          active={retriedActive}
+          onPress={() => patch({ status: 1 })}
+        />
+        <StatCard
+          label="重投尝试"
+          value={ov?.retryAttemptCount ?? '--'}
+          footer="不可变历史总数"
+        />
+        <StatCard
+          label="证据缺口组"
+          value={ov?.evidenceIncompleteGroupCount ?? '--'}
+          accent="warn"
+          footer="历史或截断证据"
+          active={evidenceActive}
+          onPress={() => patch({ evidenceComplete: false })}
+        />
+        <StatCard
+          label="恢复无法关联"
+          value={ov?.unverifiableRecoveryGroupCount ?? '--'}
+          footer="无下游成功回执"
+        />
+        <StatCard
+          label="当前保留记录"
+          value={ov?.recordCount ?? '--'}
+          footer="仍在台账中的 DLQ 记录"
+        />
+        <StatCard
+          label="人工终结"
+          value={ov?.manualHandledCount ?? '--'}
+          footer="人工标记已处理"
+        />
+        <StatCard
+          label="废弃"
+          value={ov?.discardedCount ?? '--'}
+          footer="已废弃，不计入待办"
+        />
+      </StatCardRow>
       <div className="dbz-overview-foot">
-        <span>
-          当前保留记录 <strong>{ov?.recordCount ?? '--'}</strong> 条 · 人工终结 {ov?.manualHandledCount ?? '--'} · 废弃 {ov?.discardedCount ?? '--'}
-        </span>
         <span>{ov ? `概览生成于 ${formatMs(ov.generatedAtMs)}` : '概览加载中…'}</span>
       </div>
 
