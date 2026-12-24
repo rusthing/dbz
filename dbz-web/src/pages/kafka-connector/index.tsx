@@ -150,8 +150,8 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
   );
 
   /** 这里是集群全量（不分页），列头排序在本地做 */
-  const [sort, setSort] = useState<SpecSort | null>(null);
-  const rows = useMemo(() => sortRows(data, sort), [data, sort]);
+  const [sorts, setSorts] = useState<SpecSort[]>([]);
+  const rows = useMemo(() => sortRows(data, sorts), [data, sorts]);
 
   const columns: ColumnsType<KafkaConnectorVo> = [
     {
@@ -225,8 +225,8 @@ function ConnectorsPanel({ kafkaConnectId }: { kafkaConnectId: Id }) {
       <SpecTable<KafkaConnectorVo>
         pageKey="dbz-kafka-connectors"
         onReload={reload}
-        sort={sort}
-        onSortChange={setSort}
+        sorts={sorts}
+        onSortsChange={setSorts}
         fill={false}
         rowKey="name"
         loading={loading}

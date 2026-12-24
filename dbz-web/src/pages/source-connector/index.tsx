@@ -41,6 +41,7 @@ import { formatMs, orDash, prettyJson, shortId } from '@/lib/format';
 import SnapshotModal from './SnapshotModal';
 import SourceConnectorForm from './SourceConnectorForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
 /** 筛选草稿 */
@@ -146,11 +147,11 @@ export default function SourceConnectorPage() {
   };
 
   /** 列头三态排序：null 回到接口默认顺序 */
-  const [sort, setSort] = useState<SpecSort | null>(null);
+  const [sorts, setSorts] = useState<SpecSort[]>([]);
 
-  const handleSort = (next: SpecSort | null) => {
-    setSort(next);
-    search({ ...filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
+  const handleSort = (next: SpecSort[]) => {
+    setSorts(next);
+    search({ ...filters, _orderBy: next.length > 0 ? orderByParam(next, "") : undefined });
   };
 
   const columns: SpecColumn<DbzSourceConnectorVo>[] = [
@@ -418,8 +419,8 @@ export default function SourceConnectorPage() {
       <SpecTable<DbzSourceConnectorVo>
         pageKey="dbz-source-connector"
         onReload={reload}
-        sort={sort}
-        onSortChange={handleSort}
+        sorts={sorts}
+        onSortsChange={handleSort}
         columnFilters={columnFilters}
         onColumnFiltersChange={applyColumnFilters}
         minWidth={1420}

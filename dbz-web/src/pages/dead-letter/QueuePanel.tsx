@@ -13,6 +13,7 @@ import type { ApiError } from '../../api/client';
 import {
   SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort,
 } from '../../components/SpecTable';
+import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 import { deadLetterStatusDic, dicOptions } from '../../dic';
 import { useAsync } from '@/lib/useAsync';
@@ -75,7 +76,7 @@ export default function QueuePanel({
   const [draft, setDraft] = useState<GroupFilterDraft>({});
   /** 表头列筛选：连接器 / 组内状态 / 错误族 / 计数 / 时间都在列上声明 */
   const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
-  const [sort, setSort] = useState<SpecSort | null>(null);
+  const [sorts, setSorts] = useState<SpecSort[]>([]);
 
   const groups = usePagedQuery<DbzDeadLetterGroupVo>(
     (params) => deadLetterApi.groupSearch(params),
@@ -231,16 +232,16 @@ export default function QueuePanel({
   const reset = () => {
     setDraft({});
     setColumnFilters({});
-    setSort(null);
+    setSorts([]);
     groups.search({});
     onUrlChange({ gInit: '1', gPage: undefined });
   };
 
-  const handleSort = (next: SpecSort | null) => {
-    setSort(next);
+  const handleSort = (next: SpecSort[]) => {
+    setSorts(next);
     groups.search({
       ...groups.filters,
-      _orderBy: next ? `${next.field}:${next.dir}` : 'lastSeenMs:desc,id:desc',
+      _orderBy: orderByParam(next, 'lastSeenMs:desc,id:desc'),
     });
   };
 
@@ -378,8 +379,8 @@ export default function QueuePanel({
       <SpecTable<DbzDeadLetterGroupVo>
         pageKey="dbz-dead-letter-groups"
         onReload={groups.reload}
-        sort={sort}
-        onSortChange={handleSort}
+        sorts={sorts}
+        onSortsChange={handleSort}
         columnFilters={columnFilters}
         onColumnFiltersChange={applyColumnFilters}
         minWidth={1320}

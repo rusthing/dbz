@@ -34,6 +34,7 @@ import { formatMs, orDash, shortId } from '@/lib/format';
 import {
   SpecTable, specColumnFilterParams, specFilterableColumns, type SpecColumn, type SpecSort,
 } from '../../components/SpecTable';
+import { orderByParam } from '../../lib/table-sort';
 import {
   describeColumnFilter, type ColumnFilterValues,
 } from '../../components/crud/column-filter';
@@ -111,7 +112,7 @@ export default function DeadLetterPage() {
   const [draft, setDraft] = useState<FilterDraft>({});
   /** 表头列筛选：与跨列关键字并存，参数一起随分页请求下发（`search/page` 口径） */
   const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
-  const [sort, setSort] = useState<SpecSort | null>(null);
+  const [sorts, setSorts] = useState<SpecSort[]>([]);
   const [selectedIds, setSelectedIds] = useState<Id[]>([]);
   const [acting, setActing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -495,9 +496,9 @@ export default function DeadLetterPage() {
   const retryTargets = selected.filter(canRetry);
   const pendingTargets = selected.filter((item) => item.status === STATUS_PENDING);
   const manualTargets = selected.filter(isManualHandled);
-  const handleSort = (next: SpecSort | null) => {
-    setSort(next);
-    records.search({ ...records.filters, _orderBy: next ? `${next.field}:${next.dir}` : undefined });
+  const handleSort = (next: SpecSort[]) => {
+    setSorts(next);
+    records.search({ ...records.filters, _orderBy: next.length > 0 ? orderByParam(next, "") : undefined });
   };
 
   const locateConnector = (connectorId: Id) => {
@@ -623,11 +624,12 @@ export default function DeadLetterPage() {
    * 用普通函数而不是 `useCallback`：它要读 `columns`，依赖数组在渲染期求值会踩到
    * 列声明的 TDZ（与 sink-connector 页同一写法）。
    */
-  const sendFilters = (next: ColumnFilterValues, keyword?: string) => {
+  const sendFilters = (next: ColumnFilterValues, keyword?: string, nextSorts: SpecSort[] = sorts) => {
     setSelectedIds([]);
     records.search({
       _keyword: keyword?.trim() || undefined,
       ...specColumnFilterParams(columns, next),
+      _orderBy: nextSorts.length > 0 ? orderByParam(nextSorts, "") : undefined,
     });
     updateUrl({ keyword: keyword?.trim() || undefined, page: undefined });
   };
@@ -642,7 +644,8 @@ export default function DeadLetterPage() {
   const resetFilters = () => {
     setColumnFilters({});
     setDraft({});
-    sendFilters({}, undefined);
+    setSorts([]);
+    sendFilters({}, undefined, []);
   };
 
   const readOnly = !hasPerm('POST:/dbz/dead-letter/retry') && !hasPerm('POST:/dbz/dead-letter/discard');
@@ -710,8 +713,8 @@ export default function DeadLetterPage() {
                 <SpecTable<DbzDeadLetterVo>
                   pageKey="dbz-dead-letter"
                   onReload={records.reload}
-                  sort={sort}
-                  onSortChange={handleSort}
+                  sorts={sorts}
+                  onSortsChange={handleSort}
                   columnFilters={columnFilters}
                   onColumnFiltersChange={applyColumnFilters}
                   minWidth={1220}

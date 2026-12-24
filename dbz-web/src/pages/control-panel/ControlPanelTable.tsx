@@ -197,16 +197,16 @@ export function ControlPanelTable({
   ];
 
   /** 画布侧栏：全量节点本地排序 */
-  const [sort, setSort] = useState<SpecSort | null>(null);
-  const rows = useMemo(() => sortRows(nodes, sort), [nodes, sort]);
+  const [sorts, setSorts] = useState<SpecSort[]>([]);
+  const rows = useMemo(() => sortRows(nodes, sorts), [nodes, sorts]);
 
   return (
     <div className="dbz-control-table">
       <SpecTable<CanvasNode>
         pageKey="dbz-control-canvas"
         fill={false}
-        sort={sort}
-        onSortChange={setSort}
+        sorts={sorts}
+        onSortsChange={setSorts}
         minWidth={1100}
         rowKey="key"
         columns={columns}
