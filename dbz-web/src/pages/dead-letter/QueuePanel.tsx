@@ -1,6 +1,6 @@
 /** 问题队列：紧凑概览、组合筛选、问题组分页；完整证据在抽屉中逐级打开。 */
-import { Alert, Button, Input, Select, Tag, Tooltip } from '@/components/legacy-ui';
-import { ResetFiltersButton, StatCard, StatCardRow } from '@/components/ui/primitives';
+import { Alert, Button, Select, Tag, Tooltip } from '@/components/legacy-ui';
+import { ResetFiltersButton, SearchInput, StatCard, StatCardRow } from '@/components/ui/primitives';
 import { ReloadOutlined, WarningOutlined } from '@/components/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
@@ -326,13 +326,14 @@ export default function QueuePanel({
       {/* 组级条件只留三项：关键字、组内状态、证据完整度。连接器 / 错误码 / 计数 / 时间 /
           恢复判定都在组实体列上，条件从表头漏斗下发（`search/group/page` 口径）。 */}
       <div className="dbz-toolbar dbz-group-filter-bar">
-        <Input.Search
-          allowClear
+        <SearchInput
           placeholder="连接器 / topic / 错误 / 记录键"
-          style={{ width: 260 }}
+          className="w-[260px]"
+          ariaLabel="按关键字搜索问题组"
           value={draft.keyword ?? ''}
-          onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
-          onSearch={() => patch({ keyword: draft.keyword })}
+          onChange={(next) => setDraft((prev) => ({ ...prev, keyword: next }))}
+          onEnter={(value) => patch({ keyword: value ?? draft.keyword ?? '' })}
+          onEscape={() => patch({ keyword: '' })}
         />
         <Select
           allowClear

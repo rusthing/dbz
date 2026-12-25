@@ -15,7 +15,8 @@ import {
   ThunderboltOutlined,
   UploadOutlined,
 } from '@/components/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Space, Tooltip } from '@/components/legacy-ui';
+import { App as AntdApp, Alert, Button, Card, Space, Tooltip } from '@/components/legacy-ui';
+import { SearchInput } from '@/components/ui/primitives';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { backupApi } from '../../api/backup';
 import { kafkaBrokerApi } from '../../api/kafka-broker';
@@ -344,18 +345,14 @@ export default function KafkaBrokerPage() {
   return (
     <Card variant="borderless">
       <div className="dbz-toolbar">
-        <Input.Search
-          allowClear
+        <SearchInput
           placeholder="搜索名称 / 地址 / 备注"
-          style={{ width: 260 }}
+          className="w-[260px]"
+          ariaLabel="按关键字搜索"
           value={draft.keyword ?? ''}
-          onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
-          onClear={() => {
-            const next = { ...draft, keyword: '' };
-            setDraft(next);
-            applyFilters(next);
-          }}
-          onSearch={() => applyFilters(draft)}
+          onChange={(next) => setDraft((prev) => ({ ...prev, keyword: next }))}
+          onEnter={(value) => applyFilters({ ...draft, keyword: value ?? draft.keyword ?? '' })}
+          onEscape={() => applyFilters({ ...draft, keyword: '' })}
         />
         <Button
           onClick={() => {

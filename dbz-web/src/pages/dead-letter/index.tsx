@@ -45,7 +45,7 @@ import GroupDrawer, { type DeadLetterActionTarget } from './GroupDrawer';
 import RecordDrawer from './RecordDrawer';
 import RuntimeFaults from './RuntimeFaults';
 import { CopyButton, ErrorBlock, payloadText } from './evidence';
-import { ResetFiltersButton } from '@/components/ui/primitives';
+import { ResetFiltersButton, SearchInput } from '@/components/ui/primitives';
 
 const STATUS_PENDING: DeadLetterStatus = 0;
 const STATUS_MANUAL: DeadLetterStatus = 3;
@@ -639,7 +639,11 @@ export default function DeadLetterPage() {
     sendFilters(next, draft.keyword);
   };
 
-  const applyKeyword = () => sendFilters(columnFilters, draft.keyword);
+  const applyKeyword = (keyword?: string) => {
+    const nextKeyword = keyword ?? draft.keyword ?? '';
+    setDraft((prev) => ({ ...prev, keyword: nextKeyword }));
+    sendFilters(columnFilters, nextKeyword);
+  };
 
   const resetFilters = () => {
     setColumnFilters({});
@@ -684,14 +688,14 @@ export default function DeadLetterPage() {
                 {/* 筛选行只留跨列关键字：连接器 / 状态 / 分类 / 子类 / 恢复状态 / 记录键 / 分区 / offset
                     都有对应的列，条件从表头漏斗下发（`search/page` 口径）。 */}
                 <div className="dbz-toolbar dbz-dead-filter-bar">
-                  <Input.Search
-                    allowClear
+                  <SearchInput
                     placeholder="关键字：topic / 连接器 / 记录键 / 失败原因"
-                    style={{ width: 320 }}
+                    className="w-[320px]"
+                    ariaLabel="关键字筛选死信记录"
                     value={draft.keyword ?? ''}
-                    onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
-                    onSearch={applyKeyword}
-                    data-testid="dead-letter-keyword"
+                    onChange={(next) => setDraft((prev) => ({ ...prev, keyword: next }))}
+                    onEnter={applyKeyword}
+                    onEscape={() => applyKeyword('')}
                   />
                   <ResetFiltersButton onReset={resetFilters} />
                 </div>

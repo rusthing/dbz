@@ -1,6 +1,7 @@
 /** 问题组详情：影响计数、处置建议、组内记录与不可变重投历史。 */
-import { Alert, Button, Input, Select, Space, Tag, Tooltip, Typography } from '@/components/legacy-ui';
+import { Alert, Button, Select, Space, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { Drawer } from '@/components/ui/compat';
+import { SearchInput } from '@/components/ui/primitives';
 import { CheckOutlined, RedoOutlined, UndoOutlined } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { deadLetterApi } from '../../api/dead-letter';
@@ -308,14 +309,14 @@ export default function GroupDrawer({
                   options={[{ value: false, label: '证据不完整' }, { value: true, label: '证据完整' }]}
                   onChange={(value: boolean | undefined) => setEvidenceOnly(value)}
                 />
-                <Input.Search
-                  allowClear
+                <SearchInput
                   placeholder="记录键 / 异常 / 原因"
-                  style={{ width: 210 }}
+                  className="w-[210px]"
+                  ariaLabel="筛选组内记录"
                   value={keywordDraft}
-                  onChange={(event) => setKeywordDraft(event.target.value)}
-                  onClear={() => { setKeywordDraft(''); setKeyword(''); }}
-                  onSearch={(value) => setKeyword(value)}
+                  onChange={setKeywordDraft}
+                  onEnter={(value) => setKeyword((value ?? keywordDraft).trim())}
+                  onEscape={() => { setKeywordDraft(''); setKeyword(''); }}
                 />
               </div>
               <ErrorBlock error={recordsQuery.error} onRetry={recordsQuery.reload} noun="组内记录" />

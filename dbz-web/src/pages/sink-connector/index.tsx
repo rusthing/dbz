@@ -13,7 +13,8 @@ import {
   ThunderboltOutlined,
   WarningOutlined,
 } from '@/components/icons';
-import { App as AntdApp, Alert, Button, Card, Input, Space, Tag, Tooltip } from '@/components/legacy-ui';
+import { App as AntdApp, Alert, Button, Card, Space, Tag, Tooltip } from '@/components/legacy-ui';
+import { SearchInput } from '@/components/ui/primitives';
 import { Drawer } from '@/components/ui/compat';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -362,18 +363,14 @@ export default function SinkConnectorPage() {
   return (
     <Card variant="borderless">
       <div className="dbz-toolbar">
-        <Input.Search
-          allowClear
+        <SearchInput
           placeholder="搜索名称 / 连接器名称 / 备注"
-          style={{ width: 200 }}
+          className="w-[200px]"
+          ariaLabel="按关键字搜索"
           value={draft.keyword ?? ''}
-          onChange={(event) => setDraft((prev) => ({ ...prev, keyword: event.target.value }))}
-          onClear={() => {
-            const next = { ...draft, keyword: '' };
-            setDraft(next);
-            applyFilters(next);
-          }}
-          onSearch={() => applyFilters(draft)}
+          onChange={(next) => setDraft((prev) => ({ ...prev, keyword: next }))}
+          onEnter={(value) => applyFilters({ ...draft, keyword: value ?? draft.keyword ?? '' })}
+          onEscape={() => applyFilters({ ...draft, keyword: '' })}
         />
         <Button
           onClick={() => {
