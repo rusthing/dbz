@@ -133,7 +133,6 @@ export default function ResetOffsetsModal({
       open={target !== null}
       title={target ? `重置位点「${target.name}」` : '重置位点'}
       onCancel={close}
-      maskClosable={!running}
       destroyOnHidden
       footer={
         result

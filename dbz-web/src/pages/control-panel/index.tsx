@@ -2084,7 +2084,6 @@ export default function ControlPanelPage() {
             setBackupTarget(null);
           }
         }}
-        maskClosable={!backupRunning}
         okText="下载备份文件"
         onOk={() => void executeBackupCluster()}
         okButtonProps={{ loading: backupRunning }}
@@ -2197,7 +2196,6 @@ export default function ControlPanelPage() {
         okButtonProps={{ danger: true, 'data-delete-confirm': 'true' }}
         cancelText="取消"
         confirmLoading={deleteRunning}
-        maskClosable={!deleteRunning}
         onCancel={closeDeleteNode}
         onOk={() => void executeDeleteNode()}
         destroyOnHidden

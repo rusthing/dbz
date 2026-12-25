@@ -363,7 +363,6 @@ export default function DetectResultModal({ open, outcome, onClose }: DetectResu
       width={880}
       okText="知道了"
       cancelButtonProps={{ style: { display: 'none' } }}
-      maskClosable
       onCancel={onClose}
       onOk={onClose}
       destroyOnHidden

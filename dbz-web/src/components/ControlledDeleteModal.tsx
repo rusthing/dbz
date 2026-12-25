@@ -38,7 +38,6 @@ export function ControlledDeleteModal({
       onClose={() => { if (!running) onClose(); }}
       title={target?.title ?? "删除"}
       description={target?.description}
-      dismissable={!running}
       footer={
         <>
           <Button variant="ghost" disabled={running} onClick={onClose}>取消</Button>

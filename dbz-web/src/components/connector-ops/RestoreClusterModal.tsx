@@ -281,7 +281,6 @@ export default function RestoreClusterModal({
       width={900}
       title={text.title}
       onCancel={close}
-      maskClosable={session?.phase !== 'running'}
       destroyOnHidden
       footer={
         !session

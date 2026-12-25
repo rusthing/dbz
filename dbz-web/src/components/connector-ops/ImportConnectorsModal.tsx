@@ -411,7 +411,6 @@ export default function ImportConnectorsModal({
         request ? `从 JSON 导入到「${request.target.name}」` : '导入连接器'
       }
       onCancel={close}
-      maskClosable={session?.phase !== 'running'}
       destroyOnHidden
       footer={
         !session

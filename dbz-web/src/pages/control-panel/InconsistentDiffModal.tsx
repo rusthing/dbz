@@ -431,7 +431,6 @@ export default function InconsistentDiffModal({
       }}
       cancelText="关闭"
       confirmLoading={submitting}
-      maskClosable={!submitting}
       onCancel={requestClose}
       onOk={runSync}
       destroyOnHidden
