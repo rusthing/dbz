@@ -35,9 +35,10 @@ use crate::vo::{
 use anyhow::anyhow;
 use robotech::api::{PageRx, Ro, U64};
 use robotech::db::get_db_conn;
+use robotech::keyword::{LIKE_ESCAPE_CHAR, like_patterns};
 use robotech::svc::SvcError;
 use sea_orm::sea_query::extension::postgres::PgExpr;
-use sea_orm::sea_query::{Expr, OnConflict, SelectStatement};
+use sea_orm::sea_query::{Expr, LikeExpr, OnConflict, SelectStatement};
 use sea_orm::{
     ColumnTrait, Condition, ConnectionTrait, DatabaseBackend, DatabaseConnection,
     DatabaseTransaction, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect,
@@ -1267,15 +1268,6 @@ fn db_err(error: sea_orm::DbErr) -> SvcError {
     anyhow!(error).into()
 }
 
-fn keyword_pattern(keyword: &str) -> String {
-    let escaped = keyword
-        .trim()
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{}%", escaped.to_lowercase())
-}
-
 fn non_empty(value: String) -> Option<String> {
     let value = value.trim().to_string();
     (!value.is_empty()).then_some(value)
@@ -1415,23 +1407,24 @@ fn group_condition(
     let keyword = dto.keyword.as_deref().and_then(non_empty_ref);
     if has_record_filter(dto) {
         // 状态/坐标是硬筛选，即使关键字命中组字段也不能绕过。
-        let mut static_dto = dto.clone();
-        static_dto.keyword = None;
-        condition = condition.add(Expr::exists(group_record_exists(&static_dto)));
+        condition = condition.add(Expr::exists(group_record_exists(dto, None)));
     }
     if let Some(keyword) = keyword {
-        let pattern = keyword_pattern(keyword);
-        let group_keyword = Condition::any()
-            .add(Expr::col(GroupColumn::ConnectorName).ilike(pattern.clone()))
-            .add(Expr::col(GroupColumn::Topic).ilike(pattern.clone()))
-            .add(Expr::col(GroupColumn::ErrorCode).ilike(pattern.clone()))
-            .add(Expr::col(GroupColumn::ErrorFamily).ilike(pattern.clone()))
-            .add(Expr::col(GroupColumn::ExceptionClass).ilike(pattern.clone()))
-            .add(Expr::col(GroupColumn::ExceptionMessage).ilike(pattern.clone()))
-            .add(Expr::col(GroupColumn::NormalizedReason).ilike(pattern));
-        // 记录关键字与其它记录条件作用于同一条记录；静态硬筛选已在上方独立约束。
-        let record_keyword = Expr::exists(group_record_exists(dto));
-        condition = condition.add(Condition::any().add(group_keyword).add(record_keyword));
+        // 多关键字 AND：每个关键字各自「组字段命中 OR 同一条记录命中」，全部满足才保留。
+        for pattern in like_patterns(keyword) {
+            let group_keyword = Condition::any()
+                .add(Expr::col(GroupColumn::ConnectorName).ilike(like_expr(&pattern)))
+                .add(Expr::col(GroupColumn::Topic).ilike(like_expr(&pattern)))
+                .add(Expr::col(GroupColumn::ErrorCode).ilike(like_expr(&pattern)))
+                .add(Expr::col(GroupColumn::ErrorFamily).ilike(like_expr(&pattern)))
+                .add(Expr::col(GroupColumn::ExceptionClass).ilike(like_expr(&pattern)))
+                .add(Expr::col(GroupColumn::ExceptionMessage).ilike(like_expr(&pattern)))
+                .add(Expr::col(GroupColumn::NormalizedReason).ilike(like_expr(&pattern)));
+            // 记录关键字与其它记录条件作用于同一条记录；静态硬筛选已在上方独立约束。
+            let record_keyword =
+                Expr::exists(group_record_exists(dto, Some(&pattern)));
+            condition = condition.add(Condition::any().add(group_keyword).add(record_keyword));
+        }
     }
     Ok(condition)
 }
@@ -1446,7 +1439,10 @@ fn has_record_filter(dto: &DbzDeadLetterGroupQueryDto) -> bool {
         || dto.dlq_offset.is_some()
 }
 
-fn group_record_exists(dto: &DbzDeadLetterGroupQueryDto) -> SelectStatement {
+fn group_record_exists(
+    dto: &DbzDeadLetterGroupQueryDto,
+    pattern: Option<&str>,
+) -> SelectStatement {
     let mut query = SelectStatement::new();
     query.expr(Expr::val(1)).from(DeadLetterEntity).and_where(
         Expr::col((DeadLetterEntity, DeadLetterColumn::GroupId))
@@ -1475,14 +1471,13 @@ fn group_record_exists(dto: &DbzDeadLetterGroupQueryDto) -> SelectStatement {
     if let Some(value) = dto.dlq_offset {
         condition = condition.add(DeadLetterColumn::DlqOffset.eq(value));
     }
-    if let Some(keyword) = dto.keyword.as_deref().and_then(non_empty_ref) {
-        let pattern = keyword_pattern(keyword);
+    if let Some(pattern) = pattern {
         condition = condition.add(
             Condition::any()
-                .add(Expr::col(DeadLetterColumn::RecordKey).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::ExceptionClass).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::ExceptionMessage).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::Reason).ilike(pattern)),
+                .add(Expr::col(DeadLetterColumn::RecordKey).ilike(like_expr(pattern)))
+                .add(Expr::col(DeadLetterColumn::ExceptionClass).ilike(like_expr(pattern)))
+                .add(Expr::col(DeadLetterColumn::ExceptionMessage).ilike(like_expr(pattern)))
+                .add(Expr::col(DeadLetterColumn::Reason).ilike(like_expr(pattern))),
         );
     }
     query.cond_where(condition);
@@ -1539,20 +1534,29 @@ fn record_condition(dto: &DbzDeadLetterGroupQueryDto, window: Option<(i64, i64)>
         condition = condition.add(DeadLetterColumn::DlqOffset.eq(value));
     }
     if let Some(keyword) = dto.keyword.as_deref().and_then(non_empty_ref) {
-        let pattern = keyword_pattern(keyword);
-        condition = condition.add(
-            Condition::any()
-                .add(Expr::col(DeadLetterColumn::ConnectorName).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::Topic).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::RecordKey).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::ErrorCode).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::ErrorFamily).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::ExceptionClass).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::ExceptionMessage).ilike(pattern.clone()))
-                .add(Expr::col(DeadLetterColumn::Reason).ilike(pattern)),
-        );
+        // 多个关键字之间 AND：每个关键字都能在记录字段的任一列命中。
+        for pattern in like_patterns(keyword) {
+            condition = condition.add(
+                Condition::any()
+                    .add(Expr::col(DeadLetterColumn::ConnectorName).ilike(like_expr(&pattern)))
+                    .add(Expr::col(DeadLetterColumn::Topic).ilike(like_expr(&pattern)))
+                    .add(Expr::col(DeadLetterColumn::RecordKey).ilike(like_expr(&pattern)))
+                    .add(Expr::col(DeadLetterColumn::ErrorCode).ilike(like_expr(&pattern)))
+                    .add(Expr::col(DeadLetterColumn::ErrorFamily).ilike(like_expr(&pattern)))
+                    .add(Expr::col(DeadLetterColumn::ExceptionClass).ilike(like_expr(&pattern)))
+                    .add(
+                        Expr::col(DeadLetterColumn::ExceptionMessage).ilike(like_expr(&pattern)),
+                    )
+                    .add(Expr::col(DeadLetterColumn::Reason).ilike(like_expr(&pattern))),
+            );
+        }
     }
     condition
+}
+
+/// 关键字 LIKE 统一显式 `ESCAPE '!'`：模式由 `robotech::keyword::like_pattern` 生成。
+fn like_expr(pattern: &str) -> LikeExpr {
+    LikeExpr::new(pattern.to_owned()).escape(LIKE_ESCAPE_CHAR)
 }
 
 fn non_empty_ref(value: &str) -> Option<&str> {
@@ -1873,8 +1877,10 @@ mod tests {
     }
 
     #[test]
-    fn keyword_pattern_escapes_like_wildcards() {
-        assert_eq!(keyword_pattern("a_b%c"), "%a\\_b\\%c%");
-        assert_eq!(keyword_pattern("a\\b"), "%a\\\\b%");
+    fn keyword_patterns_use_shared_escape_and_split() {
+        // 统一口径（robotech::keyword）：`!` 转义、多关键字空白拆分、大小写不敏感
+        assert_eq!(like_patterns("a_b%c"), vec!["%a!_b!%c%"]);
+        assert_eq!(like_patterns("张 三"), vec!["%张%", "%三%"]);
+        assert_eq!(like_patterns("!"), vec!["%!!%"]);
     }
 }

@@ -36,6 +36,7 @@ import {
 } from '@/components/icons';
 import { Alert, App as AntdApp, Button, Descriptions, Empty, Input, InputNumber, Segmented, Spin, Switch, Tabs, Tag, Tooltip, Typography } from '@/components/legacy-ui';
 import { Modal } from '@/components/ui/compat';
+import { keywordMatcher } from "@/lib/keyword";
 import {
   useCallback,
   useEffect,
@@ -698,12 +699,12 @@ export default function ControlPanelPage() {
 
   /** 搜索命中：只作用于当前集群 tab，按名称 / topic / connectorName 匹配 */
   const searchHits = useMemo(() => {
-    const query = searchText.trim().toLowerCase();
-    if (!query) {
+    if (!searchText.trim()) {
       return [];
     }
+    const matches = keywordMatcher(searchText);
     return scopeNodes
-      .filter((node) => nodeSearchText(node).includes(query))
+      .filter((node) => matches(nodeSearchText(node)))
       .map((node) => node.key);
   }, [scopeNodes, searchText]);
 
@@ -839,11 +840,11 @@ export default function ControlPanelPage() {
     setSearchText(value);
     setSearchCursor(0);
     setSearchFocusToken((token) => token + 1);
-    const query = value.trim().toLowerCase();
-    if (!query) {
+    if (!value.trim()) {
       return;
     }
-    const first = scopeNodes.find((node) => nodeSearchText(node).includes(query));
+    const matches = keywordMatcher(value);
+    const first = scopeNodes.find((node) => matches(nodeSearchText(node)));
     if (first) {
       setSelectedNodeKey(first.key);
       setSelectedEdgeId(null);
