@@ -27,6 +27,7 @@
 {"m":"GET","p":"/dbz/source-connector/search/list","a":"authz","g":"008002001"}
 {"m":"GET","p":"/dbz/source-connector/search/list-ex","a":"authz","g":"008002001"}
 {"m":"GET","p":"/dbz/source-connector/search/page","a":"authz","g":"008002001"}
+{"m":"GET","p":"/dbz/source-connector/search/values","a":"authz","g":"008002001"}
 {"m":"GET","p":"/dbz/source-connector/search/page-ex","a":"authz","g":"008002001"}
 {"m":"GET","p":"/dbz/source-connector/search/{id}","a":"authz","g":"008002001"}
 {"m":"POST","p":"/dbz/source-connector/sync","a":"authz","g":"008002001"}
@@ -51,6 +52,7 @@
 {"m":"GET","p":"/dbz/sink-connector/search/list","a":"authz","g":"008002002"}
 {"m":"GET","p":"/dbz/sink-connector/search/list-ex","a":"authz","g":"008002002"}
 {"m":"GET","p":"/dbz/sink-connector/search/page","a":"authz","g":"008002002"}
+{"m":"GET","p":"/dbz/sink-connector/search/values","a":"authz","g":"008002002"}
 {"m":"GET","p":"/dbz/sink-connector/search/page-ex","a":"authz","g":"008002002"}
 {"m":"GET","p":"/dbz/sink-connector/search/{id}","a":"authz","g":"008002002"}
 {"m":"POST","p":"/dbz/sink-connector/sync","a":"authz","g":"008002002"}
@@ -86,6 +88,7 @@
 {"m":"GET","p":"/dbz/kafka-broker/search/list","a":"authz","g":"008003001"}
 {"m":"GET","p":"/dbz/kafka-broker/search/list-ex","a":"authz","g":"008003001"}
 {"m":"GET","p":"/dbz/kafka-broker/search/page","a":"authz","g":"008003001"}
+{"m":"GET","p":"/dbz/kafka-broker/search/values","a":"authz","g":"008003001"}
 {"m":"GET","p":"/dbz/kafka-broker/search/page-ex","a":"authz","g":"008003001"}
 {"m":"GET","p":"/dbz/kafka-broker/search/{id}","a":"authz","g":"008003001"}
 {"m":"POST","p":"/dbz/kafka-broker/sync","a":"authz","g":"008003001"}
@@ -111,6 +114,7 @@
 {"m":"GET","p":"/dbz/kafka-connect/search/list","a":"authz","g":"008003003"}
 {"m":"GET","p":"/dbz/kafka-connect/search/list-ex","a":"authz","g":"008003003"}
 {"m":"GET","p":"/dbz/kafka-connect/search/page","a":"authz","g":"008003003"}
+{"m":"GET","p":"/dbz/kafka-connect/search/values","a":"authz","g":"008003003"}
 {"m":"GET","p":"/dbz/kafka-connect/search/page-ex","a":"authz","g":"008003003"}
 {"m":"GET","p":"/dbz/kafka-connect/search/{id}","a":"authz","g":"008003003"}
 {"m":"POST","p":"/dbz/kafka-connect/sync","a":"authz","g":"008003003"}
