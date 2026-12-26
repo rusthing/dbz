@@ -143,7 +143,15 @@ export default function GroupDrawer({
       title: '记录 / 坐标',
       key: 'record',
       width: 190,
-      filter: { field: 'record_key', type: 'text', required: false },
+      // 组内记录接口不支持按这三列排序，显式关闭表头排序。
+      sortable: false,
+      filter: {
+        fields: [
+          { label: '记录', field: 'record_key', type: 'text', required: false, placeholder: 'record_key 包含…' },
+          { label: '分区', field: 'partition', type: 'number', required: false, placeholder: '分区' },
+          { label: '偏移', field: 'offset', type: 'number', required: false, placeholder: 'offset' },
+        ],
+      },
       render: (_, record) => (
         <div className="dbz-group-record-primary">
           <Button type="link" size="small" onClick={() => onOpenRecord(record.id)}>

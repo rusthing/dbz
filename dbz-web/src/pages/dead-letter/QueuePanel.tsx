@@ -106,7 +106,22 @@ export default function QueuePanel({
       key: 'issue',
       width: 300,
       fixed: 'left',
-      filter: { field: 'error_code', type: 'text', required: false },
+      // 后端问题组排序白名单不含这些文本列，显式关闭表头排序。
+      sortable: false,
+      filter: {
+        fields: [
+          { label: '错误码', field: 'error_code', type: 'text', required: false, placeholder: '错误码' },
+          {
+            label: '错误族',
+            field: 'error_family',
+            type: 'text',
+            required: true,
+            options: stringOptions(ERROR_FAMILY_OPTIONS),
+          },
+          { label: '原因', field: 'normalized_reason', type: 'text', required: false, placeholder: '归并原因包含…' },
+          { label: '异常类', field: 'exception_class', type: 'text', required: false, placeholder: '异常类包含…' },
+        ],
+      },
       render: (_, group) => (
         <div className="dbz-group-issue-cell">
           <div className="dbz-group-issue-title">
@@ -129,11 +144,19 @@ export default function QueuePanel({
       title: '连接器 / Topic',
       key: 'connector',
       width: 190,
+      // 后端问题组排序白名单不含 connector_id / topic，显式关闭表头排序。
+      sortable: false,
       filter: {
-        field: 'connector_id',
-        type: 'number',
-        required: true,
-        options: stringOptions(connectorOptions),
+        fields: [
+          {
+            label: '连接器',
+            field: 'connector_id',
+            type: 'number',
+            required: true,
+            options: stringOptions(connectorOptions),
+          },
+          { label: 'Topic', field: 'topic', type: 'text', required: false, placeholder: 'topic 包含…' },
+        ],
       },
       render: (_, group) => (
         <div className="dbz-group-connector-cell">
@@ -157,7 +180,20 @@ export default function QueuePanel({
       title: '已写回待核实', key: 'retriedCount', dataIndex: 'retriedCount', width: 112, align: 'right', sorter: true,
       filter: { field: 'retried_count', type: 'number' },
     },
-    { title: '人工 / 废弃', key: 'closedCounts', width: 104, align: 'right', render: (_, g) => `${g.manualHandledCount} / ${g.discardedCount}` },
+    {
+      title: '人工 / 废弃',
+      key: 'closedCounts',
+      width: 104,
+      align: 'right',
+      sortable: false,
+      filter: {
+        fields: [
+          { label: '人工', field: 'manual_handled_count', type: 'number', required: true },
+          { label: '废弃', field: 'discarded_count', type: 'number', required: true },
+        ],
+      },
+      render: (_, g) => `${g.manualHandledCount} / ${g.discardedCount}`,
+    },
     {
       title: '失败事件', key: 'eventCount', dataIndex: 'eventCount', width: 88, align: 'right', sorter: true,
       filter: { field: 'event_count', type: 'number' },
