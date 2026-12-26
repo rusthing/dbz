@@ -43,6 +43,9 @@ import { errorMessage } from '@/lib/error-hints';
 import { formatMs, orDash, shortId } from '@/lib/format';
 import KafkaConnectForm from './KafkaConnectForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import { columnValuesLoader } from '@/lib/crud-api';
+
+const loadColumnValues = columnValuesLoader('/dbz/kafka-connect');
 import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
@@ -204,6 +207,7 @@ export default function KafkaConnectPage() {
       filter: {
         type: 'number',
         required: true,
+        dbValues: true,
         field: 'kafka_broker_id',
         options: broker.options.map((option) => ({ value: String(option.value), label: option.label })),
       },
@@ -407,6 +411,7 @@ export default function KafkaConnectPage() {
         onSortsChange={handleSort}
         columnFilters={columnFilters}
         onColumnFiltersChange={applyColumnFilters}
+        loadColumnValues={loadColumnValues}
         minWidth={1440}
         rowKey="id"
         loading={loading}

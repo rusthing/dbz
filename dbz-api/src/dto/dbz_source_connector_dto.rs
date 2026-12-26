@@ -10,6 +10,7 @@ use robotech::macros::crud_dto;
 #[crud_dto]
 pub struct DbzSourceConnectorDto {
     /// Kafka Connect ID
+    /// @values
     pub kafka_connect_id: u64,
     /// 名称
     /// @len 1..=50

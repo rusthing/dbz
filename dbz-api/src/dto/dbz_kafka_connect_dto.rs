@@ -42,6 +42,7 @@ pub struct DbzKafkaConnectDto {
     /// 对应的 Kafka 集群
     ///
     /// 必填：没有 broker 地址就发不了 Kafka 信号，也查不了 topic。修改时不传表示不改挂。
+    /// @values
     pub kafka_broker_id: U64,
     /// 状态
     #[db_default]

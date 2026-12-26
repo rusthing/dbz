@@ -48,6 +48,9 @@ import { errorMessage } from '@/lib/error-hints';
 import { formatMs, orDash, prettyJson, shortId } from '@/lib/format';
 import SinkConnectorForm from './SinkConnectorForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import { columnValuesLoader } from '@/lib/crud-api';
+
+const loadColumnValues = columnValuesLoader('/dbz/sink-connector');
 import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
@@ -193,6 +196,7 @@ export default function SinkConnectorPage() {
       filter: {
         type: 'number',
         required: true,
+        dbValues: true,
         field: 'source_connector_id',
         options: source.options.map((option) => ({ value: String(option.value), label: option.label })),
       },
@@ -207,6 +211,7 @@ export default function SinkConnectorPage() {
       filter: {
         type: 'number',
         required: true,
+        dbValues: true,
         field: 'kafka_connect_id',
         options: cluster.options.map((option) => ({ value: String(option.value), label: option.label })),
       },
@@ -428,6 +433,7 @@ export default function SinkConnectorPage() {
         onSortsChange={handleSort}
         columnFilters={columnFilters}
         onColumnFiltersChange={applyColumnFilters}
+        loadColumnValues={loadColumnValues}
         minWidth={1500}
         rowKey="id"
         loading={loading}

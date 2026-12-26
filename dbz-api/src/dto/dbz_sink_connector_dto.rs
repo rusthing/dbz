@@ -11,6 +11,7 @@ use robotech::macros::crud_dto;
 #[crud_dto]
 pub struct DbzSinkConnectorDto {
     /// 上游连接器ID
+    /// @values
     pub source_connector_id: u64,
     /// Kafka Connect ID
     pub kafka_connect_id: u64,

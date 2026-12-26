@@ -42,6 +42,9 @@ import { formatMs, orDash, prettyJson, shortId } from '@/lib/format';
 import SnapshotModal from './SnapshotModal';
 import SourceConnectorForm from './SourceConnectorForm';
 import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } from '../../components/SpecTable';
+import { columnValuesLoader } from '@/lib/crud-api';
+
+const loadColumnValues = columnValuesLoader('/dbz/source-connector');
 import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
@@ -195,6 +198,7 @@ export default function SourceConnectorPage() {
       filter: {
         type: 'number',
         required: true,
+        dbValues: true,
         field: 'kafka_connect_id',
         options: cluster.options.map((option) => ({ value: String(option.value), label: option.label })),
       },
@@ -420,6 +424,7 @@ export default function SourceConnectorPage() {
         onSortsChange={handleSort}
         columnFilters={columnFilters}
         onColumnFiltersChange={applyColumnFilters}
+        loadColumnValues={loadColumnValues}
         minWidth={1420}
         rowKey="id"
         loading={loading}
