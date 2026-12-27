@@ -1338,14 +1338,36 @@ fn group_order(order_by: Option<&str>) -> Result<String, SvcError> {
     let allowed = HashMap::from([
         ("id", "id"),
         ("firstSeenMs", "first_seen_ms"),
+        ("first_seen_ms", "first_seen_ms"),
         ("lastSeenMs", "last_seen_ms"),
+        ("last_seen_ms", "last_seen_ms"),
         ("eventCount", "event_count"),
+        ("event_count", "event_count"),
         ("recordCount", "record_count"),
+        ("record_count", "record_count"),
         ("retryCount", "retry_count"),
+        ("retry_count", "retry_count"),
         ("pendingCount", "pending_count"),
+        ("pending_count", "pending_count"),
         ("retriedCount", "retried_count"),
+        ("retried_count", "retried_count"),
         ("discardedCount", "discarded_count"),
+        ("discarded_count", "discarded_count"),
         ("manualHandledCount", "manual_handled_count"),
+        ("manual_handled_count", "manual_handled_count"),
+        ("errorCode", "error_code"),
+        ("error_code", "error_code"),
+        ("errorFamily", "error_family"),
+        ("error_family", "error_family"),
+        ("normalizedReason", "normalized_reason"),
+        ("normalized_reason", "normalized_reason"),
+        ("exceptionClass", "exception_class"),
+        ("exception_class", "exception_class"),
+        ("connectorId", "connector_id"),
+        ("connector_id", "connector_id"),
+        ("connectorName", "connector_name"),
+        ("connector_name", "connector_name"),
+        ("topic", "topic"),
     ]);
     validate_order(order_by, &allowed, "last_seen_ms:desc,id:desc")
 }
@@ -1354,12 +1376,18 @@ fn record_order(order_by: Option<&str>) -> Result<String, SvcError> {
     let allowed = HashMap::from([
         ("id", "id"),
         ("firstSeenMs", "first_seen_ms"),
+        ("first_seen_ms", "first_seen_ms"),
         ("lastSeenMs", "last_seen_ms"),
+        ("last_seen_ms", "last_seen_ms"),
         ("status", "status"),
+        ("recordKey", "record_key"),
+        ("record_key", "record_key"),
         ("partition", "partition"),
         ("offset", "offset"),
         ("errorCode", "error_code"),
+        ("error_code", "error_code"),
         ("errorFamily", "error_family"),
+        ("error_family", "error_family"),
     ]);
     validate_order(order_by, &allowed, "last_seen_ms:desc,id:desc")
 }
@@ -1681,6 +1709,26 @@ mod tests {
         assert_eq!(order, "last_seen_ms:desc,id:desc");
         assert!(group_order(Some("last_seen_ms;drop table")).is_err());
         assert!(record_order(Some("failureDetail:desc")).is_err());
+    }
+
+    #[test]
+    fn order_whitelist_accepts_snake_and_camel_for_group_and_record_columns() {
+        assert_eq!(
+            group_order(Some("error_code:asc,error_family:asc,normalized_reason:desc,exception_class:asc")).unwrap(),
+            "error_code:asc,error_family:asc,normalized_reason:desc,exception_class:asc,id:desc"
+        );
+        assert_eq!(
+            group_order(Some("connectorName:asc,topic:asc,manual_handled_count:asc,discarded_count:desc")).unwrap(),
+            "connector_name:asc,topic:asc,manual_handled_count:asc,discarded_count:desc,id:desc"
+        );
+        assert_eq!(
+            record_order(Some("record_key:asc,partition:asc,offset:asc,last_seen_ms:desc")).unwrap(),
+            "record_key:asc,partition:asc,offset:asc,last_seen_ms:desc,id:desc"
+        );
+        assert_eq!(
+            record_order(Some("recordKey:asc,error_code:asc")).unwrap(),
+            "record_key:asc,error_code:asc,id:desc"
+        );
     }
 
     #[test]

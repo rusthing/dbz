@@ -106,8 +106,6 @@ export default function QueuePanel({
       key: 'issue',
       width: 300,
       fixed: 'left',
-      // 后端问题组排序白名单不含这些文本列，显式关闭表头排序。
-      sortable: false,
       filter: {
         fields: [
           { label: '错误码', field: 'error_code', type: 'text', required: false, placeholder: '错误码' },
@@ -144,8 +142,7 @@ export default function QueuePanel({
       title: '连接器 / Topic',
       key: 'connector',
       width: 190,
-      // 后端问题组排序白名单不含 connector_id / topic，显式关闭表头排序。
-      sortable: false,
+      sortFields: ['connector_name', 'topic'],
       filter: {
         fields: [
           {
@@ -185,7 +182,6 @@ export default function QueuePanel({
       key: 'closedCounts',
       width: 104,
       align: 'right',
-      sortable: false,
       filter: {
         fields: [
           { label: '人工', field: 'manual_handled_count', type: 'number', required: true },

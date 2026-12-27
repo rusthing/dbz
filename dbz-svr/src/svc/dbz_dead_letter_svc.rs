@@ -1859,6 +1859,18 @@ mod tests {
         );
         assert!(reason.contains("字段不合规"));
     }
+
+    #[test]
+    fn dead_letter_order_accepts_snake_case_combo_fields() {
+        assert_eq!(
+            dead_letter_order(Some("error_code:asc,failure_category:asc,last_seen_ms:desc")),
+            "error_code:asc,failure_category:asc,last_seen_ms:desc"
+        );
+        assert_eq!(
+            dead_letter_order(Some("errorCode:desc,failureCategory:asc")),
+            "error_code:desc,failure_category:asc"
+        );
+    }
 }
 
 /// 排序白名单：把前端列头传来的 `字段:dir` 翻成 SQL 列名。
@@ -1870,9 +1882,17 @@ fn dead_letter_order(raw: Option<&str>) -> String {
         ("id", "id"),
         ("status", "status"),
         ("lastseenms", "last_seen_ms"),
+        ("last_seen_ms", "last_seen_ms"),
         ("firstseenms", "first_seen_ms"),
+        ("first_seen_ms", "first_seen_ms"),
         ("retrycount", "retry_count"),
+        ("retry_count", "retry_count"),
         ("createms", "create_ms"),
+        ("create_ms", "create_ms"),
+        ("errorcode", "error_code"),
+        ("error_code", "error_code"),
+        ("failurecategory", "failure_category"),
+        ("failure_category", "failure_category"),
     ]);
     let mut parts = Vec::new();
     for expr in raw.unwrap_or_default().split(',') {

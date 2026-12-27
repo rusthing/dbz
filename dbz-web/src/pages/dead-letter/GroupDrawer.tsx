@@ -19,8 +19,9 @@ import { formatMs, orDash, shortId } from '@/lib/format';
 import { DicStatusTag as StatusTag } from '@/components/ui/DicStatusTag';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  SpecTable, specColumnFilterParams, type SpecColumn,
+  SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort,
 } from '../../components/SpecTable';
+import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 import { AttemptTimeline, ErrorBlock, EvidenceWarnings, errorFamilyLabel } from './evidence';
 
@@ -83,6 +84,9 @@ export default function GroupDrawer({
   const canHandle = hasPerm('POST:/dbz/dead-letter/mark-handled');
   const canUndo = hasPerm('POST:/dbz/dead-letter/unmark-handled');
   const [columnFilters, setColumnFilters] = useState<ColumnFilterValues>({});
+  const [sorts, setSorts] = useState<SpecSort[]>([]);
+  const sortsRef = useRef<SpecSort[]>([]);
+  sortsRef.current = sorts;
   const [keywordDraft, setKeywordDraft] = useState('');
   const [keyword, setKeyword] = useState('');
   /** 证据完整度是派生的（由截断标记推断），记录上没有这一列，留在筛选行 */
@@ -110,6 +114,7 @@ export default function GroupDrawer({
       _keyword: keyword.trim() || undefined,
       evidenceComplete: evidenceOnly,
       ...specColumnFilterParams(columnsRef.current, columnFilters),
+      ...(sortsRef.current.length > 0 ? { _orderBy: orderByParam(sortsRef.current, '') } : {}),
     });
     // 筛选变化只在显式应用时触发；search 引用稳定。
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,6 +128,7 @@ export default function GroupDrawer({
       _keyword: keyword.trim() || undefined,
       evidenceComplete: evidenceOnly,
       ...specColumnFilterParams(columnsRef.current, columnFilters),
+      ...(sortsRef.current.length > 0 ? { _orderBy: orderByParam(sortsRef.current, '') } : {}),
     });
     attemptsQuery.reload();
     // dataVersion 是页面写操作后的统一刷新信号。
@@ -143,8 +149,6 @@ export default function GroupDrawer({
       title: '记录 / 坐标',
       key: 'record',
       width: 190,
-      // 组内记录接口不支持按这三列排序，显式关闭表头排序。
-      sortable: false,
       filter: {
         fields: [
           { label: '记录', field: 'record_key', type: 'text', required: false, placeholder: 'record_key 包含…' },
@@ -181,6 +185,7 @@ export default function GroupDrawer({
       title: '异常 / 证据',
       key: 'evidence',
       width: 210,
+      sortable: false,
       render: (_, record) => (
         <div className="dbz-group-exception">
           <Tooltip title={record.exceptionMessage ?? record.reason}>
@@ -209,6 +214,7 @@ export default function GroupDrawer({
       title: '操作',
       key: 'actions',
       width: 180,
+      sortable: false,
       render: (_, record) => (
         <Space size={2} wrap>
           <Button type="link" size="small" onClick={() => onOpenRecord(record.id)}>证据</Button>
@@ -240,6 +246,16 @@ export default function GroupDrawer({
       _keyword: keyword.trim() || undefined,
       evidenceComplete: evidenceOnly,
       ...specColumnFilterParams(columns, next),
+      ...(sorts.length > 0 ? { _orderBy: orderByParam(sorts, '') } : {}),
+    });
+  };
+
+  const handleSort = (next: SpecSort[]) => {
+    setSorts(next);
+    setSelectedIds([]);
+    recordsQuery.search({
+      ...recordsQuery.filters,
+      ...(next.length > 0 ? { _orderBy: orderByParam(next, '') } : { _orderBy: undefined }),
     });
   };
 
@@ -331,7 +347,8 @@ export default function GroupDrawer({
               <SpecTable<DbzDeadLetterRecordSummaryVo>
                 pageKey="dbz-dead-letter-group-records"
                 onReload={recordsQuery.reload}
-                sortable={false}
+                sorts={sorts}
+                onSortsChange={handleSort}
                 fill={false}
                 seq={false}
                 minWidth={760}

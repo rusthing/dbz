@@ -535,8 +535,6 @@ export default function DeadLetterPage() {
     },
     {
       title: '错误码 / 分类', key: 'errorCode', width: 132,
-      // 死信列表后端排序白名单未开放 error_code / failure_category，显式关闭排序避免请求被拒。
-      sortable: false,
       filter: {
         fields: [
           { label: '错误码', field: 'error_code', type: 'text', required: false, placeholder: '错误码包含…' },
