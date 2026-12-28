@@ -287,7 +287,7 @@ export default function QueuePanel({
       {overview.error && (
         <ErrorBlock error={overview.error} onRetry={overview.reload} noun="问题概览" />
       )}
-      <StatCardRow storageKey="dbz-dead-letter" title="死信概览" cols="sm:grid-cols-2 xl:grid-cols-4">
+      <StatCardRow storageKey="dbz-dead-letter" title="死信概览">
         <StatCard
           label="待处理问题组"
           value={ov?.pendingGroupCount ?? '--'}
