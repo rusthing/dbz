@@ -14,6 +14,7 @@ pub struct DbzSinkConnectorDto {
     /// @values
     pub source_connector_id: u64,
     /// Kafka Connect ID
+    /// @values
     pub kafka_connect_id: u64,
     /// 名称
     /// @len 1..=50
