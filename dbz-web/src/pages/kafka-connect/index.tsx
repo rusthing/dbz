@@ -49,6 +49,20 @@ const loadColumnValues = columnValuesLoader('/dbz/kafka-connect');
 import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
+import { listImportConfig } from "@/lib/list-import";
+
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /dbz/kafka-connect`。 */
+const importConfig = listImportConfig({
+  prefix: "/dbz/kafka-connect",
+  title: "Kafka Connect 集群",
+  columns: [
+    { label: "名称", field: "name", required: true },
+    { label: "地址", field: "url", required: true },
+    { label: "Kafka 集群ID", field: "kafkaBrokerId", required: true },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 /** 筛选表单的草稿状态 */
 interface FilterDraft {
   /** 跨列关键字；状态 / 启用已各自有列，走表头列筛选 */
@@ -405,6 +419,7 @@ export default function KafkaConnectPage() {
       )}
 
       <SpecTable<DbzKafkaConnectVo>
+        importConfig={importConfig}
         pageKey="dbz-kafka-connect"
         onReload={reload}
         sorts={sorts}

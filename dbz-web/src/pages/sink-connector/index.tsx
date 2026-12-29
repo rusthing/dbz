@@ -54,6 +54,22 @@ const loadColumnValues = columnValuesLoader('/dbz/sink-connector');
 import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
+import { listImportConfig } from "@/lib/list-import";
+
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /dbz/sink-connector`。 */
+const importConfig = listImportConfig({
+  prefix: "/dbz/sink-connector",
+  title: "下游连接器",
+  columns: [
+    { label: "上游连接器ID", field: "sourceConnectorId", required: true },
+    { label: "Kafka Connect 集群ID", field: "kafkaConnectId", required: true },
+    { label: "名称", field: "name", required: true },
+    { label: "连接器名称", field: "connectorName", required: true },
+    { label: "连接器配置", field: "connectorConfig", required: true },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 /** 筛选草稿 */
 interface FilterDraft {
   /** 跨列关键字；上游连接器 / 运行集群 / 状态 / 启用已各自有列，走表头列筛选 */
@@ -427,6 +443,7 @@ export default function SinkConnectorPage() {
       )}
 
       <SpecTable<DbzSinkConnectorVo>
+        importConfig={importConfig}
         pageKey="dbz-sink-connector"
         onReload={reload}
         sorts={sorts}

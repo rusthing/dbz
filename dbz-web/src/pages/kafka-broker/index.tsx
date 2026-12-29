@@ -44,6 +44,23 @@ import { SpecTable, specColumnFilterParams, type SpecColumn, type SpecSort } fro
 import { orderByParam } from '../../lib/table-sort';
 import type { ColumnFilterValues } from '../../components/crud/column-filter';
 
+import { listImportConfig } from "@/lib/list-import";
+
+/** 列表导入：经 adm 代理走 IEH，逐行调用 `POST /dbz/kafka-broker`。 */
+const importConfig = listImportConfig({
+  prefix: "/dbz/kafka-broker",
+  title: "Kafka 集群",
+  columns: [
+    { label: "名称", field: "name", required: true },
+    { label: "Broker 地址", field: "bootstrapServers", required: true },
+    { label: "安全协议", field: "securityProtocol", kind: 1, required: true },
+    { label: "SASL 机制", field: "saslMechanism", kind: 1, required: true },
+    { label: "认证用户名", field: "saslUsername" },
+    { label: "认证密码", field: "saslPassword" },
+    { label: "备注", field: "remark" },
+  ],
+});
+
 /** 筛选表单的草稿状态 */
 interface FilterDraft {
   /** 跨列关键字；状态 / 启用已各自有列，走表头列筛选 */
@@ -405,6 +422,7 @@ export default function KafkaBrokerPage() {
       )}
 
       <SpecTable<DbzKafkaBrokerVo>
+        importConfig={importConfig}
         pageKey="dbz-kafka-broker"
         onReload={reload}
         sorts={sorts}
