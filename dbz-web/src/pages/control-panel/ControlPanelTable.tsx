@@ -154,6 +154,7 @@ export function ControlPanelTable({
     {
       title: '启用',
       key: 'enabled',
+      fixed: 'right',
       width: 78,
       // 开关列：布尔量必须用开关的筛法（是 / 否）而不是文本框。
       filter: { type: 'boolean' },
