@@ -1044,7 +1044,9 @@ impl DbzDeadLetterSvc {
             .await
             .map_err(|e| format!("定位源 topic<{}>分区<{partition}>失败: {e}", model.topic))?;
         let record = Record {
-            key: Some(model.record_key.as_bytes().to_vec()),
+            // 源记录本来没有 key 时必须重投成 null key：空字节数组是「有效 key」，
+            // 会让下游把「无 key」当成 `""`，分区与去重语义都和原始记录不一致。
+            key: (!model.record_key.is_empty()).then(|| model.record_key.as_bytes().to_vec()),
             value: Some(payload_bytes(payload)),
             headers: BTreeMap::new(),
             timestamp: chrono::Utc::now(),
